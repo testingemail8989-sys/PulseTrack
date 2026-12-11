@@ -20,6 +20,9 @@
     <!-- Optional: Carrier / SIM subscriber stats on older Android versions -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
+    <!-- Optional: Floating top status bar speed pill next to battery & signals -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Lightweight Foreground Service for live speed widget updates while screen is on -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -96,6 +99,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pulsetrack.app.ACTION_REFRESH_NETWORK" />
+                <action android:name="com.pulsetrack.app.ACTION_TOGGLE_TOP_BAR" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -110,6 +114,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pulsetrack.app.ACTION_REFRESH_DATA_USAGE" />
+                <action android:name="com.pulsetrack.app.ACTION_TOGGLE_TOP_BAR" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -18,9 +18,14 @@ class LiveSpeedWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) {
-            WidgetRefresher.refreshNetworkWidgets(context)
-            WidgetScheduleManager.syncMonitoringState(context)
+        when (intent.action) {
+            ACTION_REFRESH -> {
+                WidgetRefresher.refreshNetworkWidgets(context)
+                WidgetScheduleManager.syncMonitoringState(context)
+            }
+            WidgetRefresher.ACTION_TOGGLE_TOP_BAR -> {
+                WidgetRefresher.handleTopBarToggleFromWidget(context)
+            }
         }
     }
 

@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.pulsetrack.app.MainActivity
 import com.pulsetrack.app.PulseTrackApp
+import com.pulsetrack.app.R
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.util.Formatters
@@ -42,19 +43,20 @@ class NetworkMonitorService : Service() {
     private var collectorJob: Job? = null
     private var summaryJob: Job? = null
     private var latestDataSummary: DataUsageSummary? = null
+    private var overlayController: TopBarOverlayController? = null
 
     private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 30f
+        textSize = 44f
     }
 
     private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 18f
+        textSize = 26f
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -62,11 +64,13 @@ class NetworkMonitorService : Service() {
             val app = applicationContext as PulseTrackApp
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    // Pause 1-second speed polling while screen is off for battery efficiency
+                    // Pause 1-second speed polling and overlay while screen is off for battery efficiency
                     app.networkMonitorEngine.stopMonitoring()
+                    overlayController?.hide()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     app.networkMonitorEngine.startMonitoring()
+                    overlayController?.refreshLayout()
                 }
             }
         }
@@ -74,6 +78,9 @@ class NetworkMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val app = applicationContext as PulseTrackApp
+        overlayController = TopBarOverlayController(this, app.preferences)
+
         createNotificationChannel()
         val initialNotification = buildNotification(LiveNetworkSpeed(), null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -93,10 +100,10 @@ class NetworkMonitorService : Service() {
         }
         registerReceiver(screenReceiver, filter)
 
-        val app = applicationContext as PulseTrackApp
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (powerManager?.isInteractive != false) {
             app.networkMonitorEngine.startMonitoring()
+            overlayController?.refreshLayout()
         }
 
         summaryJob = serviceScope.launch {
@@ -119,6 +126,12 @@ class NetworkMonitorService : Service() {
                     liveSpeed = speed,
                     dataSummary = latestDataSummary
                 )
+
+                val interactive = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
+                if (interactive) {
+                    overlayController?.updateSpeed(speed)
+                }
+
                 if (app.preferences.liveNotificationEnabled.value) {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.notify(NOTIFICATION_ID, buildNotification(speed, latestDataSummary))
@@ -128,10 +141,17 @@ class NetworkMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SYNC_OVERLAY) {
+            overlayController?.refreshLayout()
+            val app = applicationContext as PulseTrackApp
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification(app.networkMonitorEngine.liveSpeed.value, latestDataSummary))
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        overlayController?.hide()
         runCatching { unregisterReceiver(screenReceiver) }
         serviceScope.cancel()
         super.onDestroy()
@@ -144,12 +164,13 @@ class NetworkMonitorService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Live Network Speed Bar",
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Shows live upload/download speed in the status bar and notification shade"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
+            enableLights(false)
         }
         manager.createNotificationChannel(channel)
     }
@@ -162,18 +183,19 @@ class NetworkMonitorService : Service() {
             this,
             301,
             Intent(this, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.ROUTE_NETWORK_DATA)
+                putExtra(MainActivity.EXTRA_START_DESTINATION, MainActivity.ROUTE_TOP_BAR_WIDGETS)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val app = applicationContext as PulseTrackApp
+        val useBits = app.preferences.useBitsPerSec.value
         val networkUsedBytes = summary?.connectedNetworkTotalBytes
             ?: app.preferences.getNetworkTotal(speed.networkKey)?.totalBytes
             ?: app.networkMonitorEngine.connectedSessionBytes.value
 
         val title = if (speed.isConnected) {
-            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec)}   •   ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec)}"
+            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, useBits)}   •   ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, useBits)}"
         } else {
             "PulseTrack • Offline"
         }
@@ -192,7 +214,8 @@ class NetworkMonitorService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp)
@@ -200,7 +223,7 @@ class NetworkMonitorService : Service() {
         if (app.preferences.liveNotificationEnabled.value) {
             builder.setSmallIcon(IconCompat.createWithBitmap(createSpeedStatusBitmap(totalSpeed)))
         } else {
-            builder.setSmallIcon(com.pulsetrack.app.R.drawable.ic_stat_pulse)
+            builder.setSmallIcon(R.drawable.ic_stat_pulse)
         }
 
         return builder.build()
@@ -222,16 +245,17 @@ class NetworkMonitorService : Service() {
             else -> String.format(Locale.US, "%.1f", bytesPerSec / (1024.0 * 1024.0 * 1024.0)) to "GB/s"
         }
 
-        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        numberPaint.textSize = if (valueStr.length >= 4) 25f else 31f
-        canvas.drawText(valueStr, 32f, 34f, numberPaint)
-        canvas.drawText(unitStr, 32f, 56f, unitPaint)
+        numberPaint.textSize = if (valueStr.length >= 4) 38f else 46f
+        canvas.drawText(valueStr, 48f, 50f, numberPaint)
+        canvas.drawText(unitStr, 48f, 84f, unitPaint)
         return bitmap
     }
 
     companion object {
-        private const val CHANNEL_ID = "pulsetrack_live_speed_bar"
+        const val ACTION_SYNC_OVERLAY = "com.pulsetrack.app.ACTION_SYNC_OVERLAY"
+        private const val CHANNEL_ID = "pulsetrack_live_speed_v2"
         private const val NOTIFICATION_ID = 4102
     }
 }

@@ -13,7 +13,11 @@ class ScreenTimeRefreshWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as PulseTrackApp
-        val summary = app.usageTimeEngine.loadDailySummary(dayOffset = 0)
+        val summary = app.usageTimeEngine.loadDailySummary(
+            dayOffset = 0,
+            excludeLaunchers = app.preferences.excludeLaunchers.value,
+            minIdleMinutes = app.preferences.idleMinMinutes.value
+        )
 
         if (summary.hasUsagePermission) {
             val topAppsText = summary.apps.take(3).joinToString("\n") {

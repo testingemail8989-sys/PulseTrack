@@ -41,7 +41,8 @@ object TimelineAggregator {
         dayStartMs: Long,
         dayEndMs: Long,
         appNameResolver: (String) -> String,
-        ignoredPackages: Set<String> = emptySet()
+        ignoredPackages: Set<String> = emptySet(),
+        minIdleBlockMs: Long = MIN_IDLE_BLOCK_MS
     ): AggregationResult {
         if (dayEndMs <= dayStartMs) {
             return AggregationResult(
@@ -117,7 +118,7 @@ object TimelineAggregator {
         }
 
         val mergedActive = mergeActiveSessions(rawSessions, appNameResolver)
-        val timelineBlocks = buildCompleteTimeline(mergedActive, dayStartMs, dayEndMs)
+        val timelineBlocks = buildCompleteTimeline(mergedActive, dayStartMs, dayEndMs, minIdleBlockMs)
         val totalActiveMs = rawSessions.sumOf { it.durationMs }
         val windowTotalMs = (dayEndMs - dayStartMs).coerceAtLeast(0L)
         val totalIdleMs = (windowTotalMs - totalActiveMs).coerceAtLeast(0L)
@@ -215,11 +216,12 @@ object TimelineAggregator {
     private fun buildCompleteTimeline(
         activeBlocks: List<TimelineBlock>,
         dayStartMs: Long,
-        dayEndMs: Long
+        dayEndMs: Long,
+        minIdleBlockMs: Long
     ): List<TimelineBlock> {
         if (activeBlocks.isEmpty()) {
             val dur = (dayEndMs - dayStartMs).coerceAtLeast(0L)
-            return if (dur >= MIN_IDLE_BLOCK_MS) {
+            return if (dur >= minIdleBlockMs) {
                 listOf(
                     TimelineBlock(
                         startMs = dayStartMs,
@@ -241,7 +243,7 @@ object TimelineAggregator {
 
         for (active in activeBlocks) {
             val idleDur = active.startMs - cursor
-            if (idleDur >= MIN_IDLE_BLOCK_MS) {
+            if (idleDur >= minIdleBlockMs) {
                 blocks.add(
                     TimelineBlock(
                         startMs = cursor,
@@ -259,7 +261,7 @@ object TimelineAggregator {
         }
 
         val trailingIdle = dayEndMs - cursor
-        if (trailingIdle >= MIN_IDLE_BLOCK_MS) {
+        if (trailingIdle >= minIdleBlockMs) {
             blocks.add(
                 TimelineBlock(
                     startMs = cursor,

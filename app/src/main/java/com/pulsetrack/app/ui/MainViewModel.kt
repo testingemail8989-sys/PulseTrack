@@ -1,13 +1,17 @@
 package com.pulsetrack.app.ui
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
+import com.pulsetrack.app.data.preferences.TopBarAlignment
+import com.pulsetrack.app.service.NetworkMonitorService
 import com.pulsetrack.app.ui.theme.ThemeMode
 import com.pulsetrack.app.util.Formatters
 import com.pulsetrack.app.util.PermissionHelper
@@ -30,6 +34,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
     val liveNotificationEnabled: StateFlow<Boolean> = preferences.liveNotificationEnabled
+    val topBarAlignment: StateFlow<TopBarAlignment> = preferences.topBarAlignment
+    val topBarXOffsetDp: StateFlow<Int> = preferences.topBarXOffsetDp
+    val topBarYOffsetDp: StateFlow<Int> = preferences.topBarYOffsetDp
+    val topBarPillBg: StateFlow<Boolean> = preferences.topBarPillBg
+    val topBarTextSizeSp: StateFlow<Int> = preferences.topBarTextSizeSp
+    val excludeLaunchers: StateFlow<Boolean> = preferences.excludeLaunchers
+    val idleMinMinutes: StateFlow<Int> = preferences.idleMinMinutes
+    val useBitsPerSec: StateFlow<Boolean> = preferences.useBitsPerSec
+
     val liveSpeed: StateFlow<LiveNetworkSpeed> = networkEngine.liveSpeed
 
     private val _selectedDayOffset = MutableStateFlow(0)
@@ -52,6 +65,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _hasWifiNamePermission = MutableStateFlow(PermissionHelper.hasWifiNamePermission(app))
     val hasWifiNamePermission: StateFlow<Boolean> = _hasWifiNamePermission.asStateFlow()
+
+    private val _hasOverlayPermission = MutableStateFlow(PermissionHelper.hasOverlayPermission(app))
+    val hasOverlayPermission: StateFlow<Boolean> = _hasOverlayPermission.asStateFlow()
+
+    private val _hasNotificationPermission = MutableStateFlow(PermissionHelper.hasNotificationPermission(app))
+    val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
 
     init {
         networkEngine.startMonitoring()
@@ -79,7 +98,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshPermissions() {
         _hasUsagePermission.value = PermissionHelper.hasUsageStatsPermission(app)
         _hasWifiNamePermission.value = PermissionHelper.hasWifiNamePermission(app)
+        _hasOverlayPermission.value = PermissionHelper.hasOverlayPermission(app)
+        _hasNotificationPermission.value = PermissionHelper.hasNotificationPermission(app)
         networkEngine.refreshNetworkMetadata()
+        syncOverlayServiceIfActive()
     }
 
     fun refreshAll() {
@@ -99,13 +121,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadScreenTime(dayOffset: Int = _selectedDayOffset.value) {
         viewModelScope.launch {
             _isLoadingScreenTime.value = true
-            val summary = usageEngine.loadDailySummary(dayOffset)
+            val summary = usageEngine.loadDailySummary(
+                dayOffset = dayOffset,
+                excludeLaunchers = preferences.excludeLaunchers.value,
+                minIdleMinutes = preferences.idleMinMinutes.value
+            )
             _screenTime.value = summary
 
             if (dayOffset == 0 && summary.hasUsagePermission) {
-                val topAppsText = summary.apps.take(3).joinToString("\n") {
-                    "${it.appName}: ${Formatters.formatDurationCompact(it.totalDurationMs)}"
-                }.ifBlank { "No app usage recorded yet" }
+                val topAppsText = summary.apps.take(3).joinToString(" • ") {
+                    "${it.appName} ${Formatters.formatDurationCompact(it.totalDurationMs)}"
+                }.ifBlank { "No app usage yet" }
                 val idleText = summary.longestIdleBlock?.let {
                     "Idle ${Formatters.formatDurationCompact(it.durationMs)} (${Formatters.formatTimeRange(it.startMs, it.endMs)})"
                 } ?: "Idle ${Formatters.formatDurationCompact(summary.totalIdleMs)}"
@@ -141,6 +167,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLiveNotification(enabled: Boolean) {
         preferences.setLiveNotificationEnabled(enabled)
         WidgetScheduleManager.syncMonitoringState(app)
+        WidgetRefresher.refreshNetworkWidgets(app)
+    }
+
+    fun setTopBarAlignment(alignment: TopBarAlignment) {
+        preferences.setTopBarAlignment(alignment)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarXOffsetDp(dp: Int) {
+        preferences.setTopBarXOffsetDp(dp)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarYOffsetDp(dp: Int) {
+        preferences.setTopBarYOffsetDp(dp)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarPillBg(enabled: Boolean) {
+        preferences.setTopBarPillBg(enabled)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarTextSizeSp(sp: Int) {
+        preferences.setTopBarTextSizeSp(sp)
+        syncOverlayServiceIfActive()
+    }
+
+    fun resetTopBarPosition() {
+        preferences.setTopBarAlignment(TopBarAlignment.RIGHT)
+        preferences.setTopBarXOffsetDp(76)
+        preferences.setTopBarYOffsetDp(4)
+        preferences.setTopBarPillBg(true)
+        preferences.setTopBarTextSizeSp(10)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setExcludeLaunchers(exclude: Boolean) {
+        preferences.setExcludeLaunchers(exclude)
+        loadScreenTime(_selectedDayOffset.value)
+    }
+
+    fun setIdleMinMinutes(minutes: Int) {
+        preferences.setIdleMinMinutes(minutes)
+        loadScreenTime(_selectedDayOffset.value)
+    }
+
+    fun setUseBitsPerSec(useBits: Boolean) {
+        preferences.setUseBitsPerSec(useBits)
+        WidgetRefresher.refreshNetworkWidgets(app)
+        syncOverlayServiceIfActive()
     }
 
     fun clearNetworkHistory() {
@@ -151,11 +228,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun syncOverlayServiceIfActive() {
+        if (preferences.liveNotificationEnabled.value || WidgetScheduleManager.hasActiveNetworkWidgets(app)) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    app,
+                    Intent(app, NetworkMonitorService::class.java).apply {
+                        action = NetworkMonitorService.ACTION_SYNC_OVERLAY
+                    }
+                )
+            }
+        }
+    }
+
     fun getAppIcon(packageName: String): ImageBitmap? = usageEngine.resolveAppIconBitmap(packageName)
 
     override fun onCleared() {
         super.onCleared()
-        // Keep engine running only if widgets or live notification need background service
         WidgetScheduleManager.syncMonitoringState(app)
     }
 }

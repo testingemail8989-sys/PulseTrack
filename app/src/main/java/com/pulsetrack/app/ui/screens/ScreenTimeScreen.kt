@@ -1,8 +1,5 @@
 package com.pulsetrack.app.ui.screens
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,15 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -35,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pulsetrack.app.data.model.AppSessionDetail
@@ -67,22 +71,28 @@ fun ScreenTimeScreen(
     selectedDayOffset: Int,
     isLoading: Boolean,
     hasUsagePermission: Boolean,
+    excludeLaunchers: Boolean,
+    idleMinMinutes: Int,
+    onToggleExcludeLaunchers: (Boolean) -> Unit,
+    onChangeIdleMinMinutes: (Int) -> Unit,
     onSelectDay: (Int) -> Unit,
     onRefresh: () -> Unit,
     onGrantPermission: () -> Unit,
+    onForceStopApp: (String) -> Unit,
     onBack: () -> Unit,
     appIconProvider: (String) -> ImageBitmap?
 ) {
     val palette = LocalPulsePalette.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = By App, 1 = Daily Timeline
     var inspectedApp by remember { mutableStateOf<AppUsageItem?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
     ) {
-        // Header
+        // Header with Settings button inside Screen Time section
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -111,12 +121,21 @@ fun ScreenTimeScreen(
                     )
                 }
             }
-            IconButton(onClick = onRefresh) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh",
-                    tint = palette.screenAccent
-                )
+            Row {
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Screen Time Settings",
+                        tint = palette.textPrimary
+                    )
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh",
+                        tint = palette.screenAccent
+                    )
+                }
             }
         }
 
@@ -329,8 +348,93 @@ fun ScreenTimeScreen(
             AppSessionsSheet(
                 app = app,
                 icon = appIconProvider(app.packageName),
-                sessions = sessions
+                sessions = sessions,
+                onForceStop = { onForceStopApp(app.packageName) }
             )
+        }
+    }
+
+    if (showSettings) {
+        ModalBottomSheet(
+            onDismissRequest = { showSettings = false },
+            containerColor = palette.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "Screen Time Settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary
+                )
+
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Exclude Home Launcher & System UI",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Keeps screen time focused on real apps",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = excludeLaunchers,
+                            onCheckedChange = onToggleExcludeLaunchers
+                        )
+                    }
+                }
+
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Minimum Idle Block Duration",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Only show unused stretches at least this long in Timeline",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(2, 5, 10, 15).forEach { mins ->
+                                FilterChip(
+                                    selected = idleMinMinutes == mins,
+                                    onClick = { onChangeIdleMinMinutes(mins) },
+                                    label = { Text("${mins}m") }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        showSettings = false
+                        onGrantPermission()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Manage Android Usage Access Permission")
+                }
+            }
         }
     }
 }
@@ -448,7 +552,8 @@ private fun TimelineBlockRow(block: TimelineBlock) {
 private fun AppSessionsSheet(
     app: AppUsageItem,
     icon: ImageBitmap?,
-    sessions: List<AppSessionDetail>
+    sessions: List<AppSessionDetail>,
+    onForceStop: () -> Unit
 ) {
     val palette = LocalPulsePalette.current
     Column(
@@ -458,20 +563,39 @@ private fun AppSessionsSheet(
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIconImage(bitmap = icon, contentDescription = app.appName, size = 44.dp)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(app.appName, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-                Text(
-                    text = "${Formatters.formatDuration(app.totalDurationMs)} across ${sessions.size} session(s)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                AppIconImage(bitmap = icon, contentDescription = app.appName, size = 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(app.appName, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+                    Text(
+                        text = "${Formatters.formatDuration(app.totalDurationMs)} across ${sessions.size} session(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onForceStop,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = "Force Stop",
+                    modifier = Modifier.size(16.dp)
                 )
+                Spacer(Modifier.width(4.dp))
+                Text("Stop")
             }
         }
         Spacer(Modifier.height(14.dp))
-        sessions.take(20).forEach { session ->
+        sessions.take(25).forEach { session ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

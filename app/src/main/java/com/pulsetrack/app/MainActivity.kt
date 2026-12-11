@@ -34,6 +34,7 @@ import com.pulsetrack.app.ui.components.ThemePickerSheet
 import com.pulsetrack.app.ui.screens.HomeHubScreen
 import com.pulsetrack.app.ui.screens.NetworkDataScreen
 import com.pulsetrack.app.ui.screens.ScreenTimeScreen
+import com.pulsetrack.app.ui.screens.TopBarWidgetsScreen
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
 import com.pulsetrack.app.ui.theme.PulseTrackTheme
 import com.pulsetrack.app.util.PermissionHelper
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val hasUsagePermission by viewModel.hasUsagePermission.collectAsStateWithLifecycle()
             val hasWifiNamePermission by viewModel.hasWifiNamePermission.collectAsStateWithLifecycle()
+            val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsStateWithLifecycle()
+            val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
             val selectedDayOffset by viewModel.selectedDayOffset.collectAsStateWithLifecycle()
             val screenTime by viewModel.screenTime.collectAsStateWithLifecycle()
             val isLoadingScreenTime by viewModel.isLoadingScreenTime.collectAsStateWithLifecycle()
@@ -60,6 +63,15 @@ class MainActivity : ComponentActivity() {
             val speedHistory by viewModel.speedHistory.collectAsStateWithLifecycle()
             val dataUsage by viewModel.dataUsage.collectAsStateWithLifecycle()
             val liveNotificationEnabled by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
+
+            val topBarAlignment by viewModel.topBarAlignment.collectAsStateWithLifecycle()
+            val topBarXOffsetDp by viewModel.topBarXOffsetDp.collectAsStateWithLifecycle()
+            val topBarYOffsetDp by viewModel.topBarYOffsetDp.collectAsStateWithLifecycle()
+            val topBarPillBg by viewModel.topBarPillBg.collectAsStateWithLifecycle()
+            val topBarTextSizeSp by viewModel.topBarTextSizeSp.collectAsStateWithLifecycle()
+            val excludeLaunchers by viewModel.excludeLaunchers.collectAsStateWithLifecycle()
+            val idleMinMinutes by viewModel.idleMinMinutes.collectAsStateWithLifecycle()
+            val useBitsPerSec by viewModel.useBitsPerSec.collectAsStateWithLifecycle()
 
             var showThemePicker by remember { mutableStateOf(false) }
             val navController = rememberNavController()
@@ -75,7 +87,19 @@ class MainActivity : ComponentActivity() {
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
             ) {
+                viewModel.refreshPermissions()
                 viewModel.setLiveNotification(true)
+            }
+
+            fun enableTopBarSpeedFlow(enabled: Boolean) {
+                if (enabled &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !PermissionHelper.hasNotificationPermission(this@MainActivity)
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.setLiveNotification(enabled)
+                }
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -93,6 +117,7 @@ class MainActivity : ComponentActivity() {
                 when (initialTarget) {
                     ROUTE_SCREEN_TIME -> navController.navigate(ROUTE_SCREEN_TIME)
                     ROUTE_NETWORK_DATA -> navController.navigate(ROUTE_NETWORK_DATA)
+                    ROUTE_TOP_BAR_WIDGETS -> navController.navigate(ROUTE_TOP_BAR_WIDGETS)
                 }
             }
 
@@ -111,31 +136,20 @@ class MainActivity : ComponentActivity() {
                                 HomeHubScreen(
                                     themeMode = themeMode,
                                     hasUsagePermission = hasUsagePermission,
+                                    hasOverlayPermission = hasOverlayPermission,
                                     liveNotificationEnabled = liveNotificationEnabled,
+                                    useBitsPerSec = useBitsPerSec,
                                     screenTime = screenTime,
                                     liveSpeed = liveSpeed,
                                     dataUsage = dataUsage,
                                     onGrantUsagePermission = {
                                         PermissionHelper.openUsageAccessSettings(this@MainActivity)
                                     },
-                                    onToggleLiveNotification = { enabled ->
-                                        if (enabled &&
-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            !PermissionHelper.hasNotificationPermission(this@MainActivity)
-                                        ) {
-                                            notificationPermissionLauncher.launch(
-                                                Manifest.permission.POST_NOTIFICATIONS
-                                            )
-                                        } else {
-                                            viewModel.setLiveNotification(enabled)
-                                        }
-                                    },
+                                    onToggleLiveNotification = ::enableTopBarSpeedFlow,
                                     onOpenThemePicker = { showThemePicker = true },
                                     onOpenScreenTime = { navController.navigate(ROUTE_SCREEN_TIME) },
                                     onOpenNetworkData = { navController.navigate(ROUTE_NETWORK_DATA) },
-                                    onWidgetPinnedFeedback = { msg ->
-                                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                                    }
+                                    onOpenTopBarWidgets = { navController.navigate(ROUTE_TOP_BAR_WIDGETS) }
                                 )
                             }
 
@@ -145,10 +159,17 @@ class MainActivity : ComponentActivity() {
                                     selectedDayOffset = selectedDayOffset,
                                     isLoading = isLoadingScreenTime,
                                     hasUsagePermission = hasUsagePermission,
+                                    excludeLaunchers = excludeLaunchers,
+                                    idleMinMinutes = idleMinMinutes,
+                                    onToggleExcludeLaunchers = viewModel::setExcludeLaunchers,
+                                    onChangeIdleMinMinutes = viewModel::setIdleMinMinutes,
                                     onSelectDay = viewModel::selectDay,
                                     onRefresh = { viewModel.loadScreenTime() },
                                     onGrantPermission = {
                                         PermissionHelper.openUsageAccessSettings(this@MainActivity)
+                                    },
+                                    onForceStopApp = { pkg ->
+                                        PermissionHelper.openAppDetailsForForceStop(this@MainActivity, pkg)
                                     },
                                     onBack = { navController.popBackStack() },
                                     appIconProvider = viewModel::getAppIcon
@@ -162,19 +183,8 @@ class MainActivity : ComponentActivity() {
                                     dataUsage = dataUsage,
                                     hasUsagePermission = hasUsagePermission,
                                     hasWifiNamePermission = hasWifiNamePermission,
-                                    liveNotificationEnabled = liveNotificationEnabled,
-                                    onToggleLiveNotification = { enabled ->
-                                        if (enabled &&
-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            !PermissionHelper.hasNotificationPermission(this@MainActivity)
-                                        ) {
-                                            notificationPermissionLauncher.launch(
-                                                Manifest.permission.POST_NOTIFICATIONS
-                                            )
-                                        } else {
-                                            viewModel.setLiveNotification(enabled)
-                                        }
-                                    },
+                                    useBitsPerSec = useBitsPerSec,
+                                    onToggleUseBitsPerSec = viewModel::setUseBitsPerSec,
                                     onRequestWifiNamePermission = {
                                         val perms = buildList {
                                             add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -188,8 +198,45 @@ class MainActivity : ComponentActivity() {
                                         PermissionHelper.openUsageAccessSettings(this@MainActivity)
                                     },
                                     onClearNetworkHistory = viewModel::clearNetworkHistory,
+                                    onForceStopApp = { pkg ->
+                                        PermissionHelper.openAppDetailsForForceStop(this@MainActivity, pkg)
+                                    },
                                     onBack = { navController.popBackStack() },
                                     appIconProvider = viewModel::getAppIcon
+                                )
+                            }
+
+                            composable(ROUTE_TOP_BAR_WIDGETS) {
+                                TopBarWidgetsScreen(
+                                    themeMode = themeMode,
+                                    liveNotificationEnabled = liveNotificationEnabled,
+                                    hasOverlayPermission = hasOverlayPermission,
+                                    hasNotificationPermission = hasNotificationPermission,
+                                    topBarAlignment = topBarAlignment,
+                                    topBarXOffsetDp = topBarXOffsetDp,
+                                    topBarYOffsetDp = topBarYOffsetDp,
+                                    topBarPillBg = topBarPillBg,
+                                    topBarTextSizeSp = topBarTextSizeSp,
+                                    onToggleLiveNotification = ::enableTopBarSpeedFlow,
+                                    onRequestOverlayPermission = {
+                                        PermissionHelper.openOverlaySettings(this@MainActivity)
+                                    },
+                                    onRequestNotificationPermission = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    },
+                                    onChangeAlignment = viewModel::setTopBarAlignment,
+                                    onChangeXOffset = viewModel::setTopBarXOffsetDp,
+                                    onChangeYOffset = viewModel::setTopBarYOffsetDp,
+                                    onTogglePillBg = viewModel::setTopBarPillBg,
+                                    onChangeTextSize = viewModel::setTopBarTextSizeSp,
+                                    onResetPosition = viewModel::resetTopBarPosition,
+                                    onOpenThemePicker = { showThemePicker = true },
+                                    onWidgetPinnedFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
                         }
@@ -214,6 +261,7 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_HOME = "home"
         const val ROUTE_SCREEN_TIME = "screen_time"
         const val ROUTE_NETWORK_DATA = "network_data"
+        const val ROUTE_TOP_BAR_WIDGETS = "top_bar_widgets"
         const val EXTRA_START_DESTINATION = "start_destination"
     }
 }

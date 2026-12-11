@@ -51,13 +51,15 @@ object WidgetScheduleManager {
         }
 
         val needsLiveService = hasActiveNetworkWidgets(context) || app.preferences.liveNotificationEnabled.value
-        val serviceIntent = Intent(context, NetworkMonitorService::class.java)
+        val serviceIntent = Intent(context, NetworkMonitorService::class.java).apply {
+            action = NetworkMonitorService.ACTION_SYNC_OVERLAY
+        }
         if (needsLiveService) {
             runCatching {
                 ContextCompat.startForegroundService(context, serviceIntent)
             }
         } else {
-            context.stopService(serviceIntent)
+            context.stopService(Intent(context, NetworkMonitorService::class.java))
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.pulsetrack.app.ui.screens
 
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,12 +23,16 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -37,11 +40,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pulsetrack.app.data.model.ActiveNetworkType
@@ -56,6 +61,7 @@ import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
 import com.pulsetrack.app.util.Formatters
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NetworkDataScreen(
     liveSpeed: LiveNetworkSpeed,
@@ -63,23 +69,25 @@ fun NetworkDataScreen(
     dataUsage: DataUsageSummary,
     hasUsagePermission: Boolean,
     hasWifiNamePermission: Boolean,
-    liveNotificationEnabled: Boolean,
-    onToggleLiveNotification: (Boolean) -> Unit,
+    useBitsPerSec: Boolean,
+    onToggleUseBitsPerSec: (Boolean) -> Unit,
     onRequestWifiNamePermission: () -> Unit,
     onGrantUsagePermission: () -> Unit,
     onClearNetworkHistory: () -> Unit,
+    onForceStopApp: (String) -> Unit,
     onBack: () -> Unit,
     appIconProvider: (String) -> ImageBitmap?
 ) {
     val palette = LocalPulsePalette.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Per-Network, 1 = Per-App
+    var showSettings by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
     ) {
-        // Header
+        // Header with Settings button inside Network & Data section
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,6 +115,13 @@ fun NetworkDataScreen(
                         color = palette.networkAccent
                     )
                 }
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Network & Data Settings",
+                    tint = palette.textPrimary
+                )
             }
         }
 
@@ -215,7 +230,7 @@ fun NetworkDataScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, useBitsPerSec),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = palette.downloadAccent,
                                         fontWeight = FontWeight.SemiBold
@@ -244,7 +259,7 @@ fun NetworkDataScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, useBitsPerSec),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = palette.uploadAccent,
                                         fontWeight = FontWeight.SemiBold
@@ -354,47 +369,6 @@ fun NetworkDataScreen(
                 }
             }
 
-            // Live Speed Notification Option
-            item {
-                SoftCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = palette.networkAccent
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Live Speed Notification",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.textPrimary
-                                )
-                                Text(
-                                    text = "Pauses automatically when screen turns off",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = liveNotificationEnabled,
-                            onCheckedChange = onToggleLiveNotification
-                        )
-                    }
-                }
-            }
-
             // Tabs: Saved Networks | Per-App Data
             item {
                 TabRow(
@@ -435,30 +409,127 @@ fun NetworkDataScreen(
                         }
                     }
                 } else {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            IconButton(onClick = onClearNetworkHistory) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Clear network totals",
-                                    tint = palette.textMuted
-                                )
-                            }
-                        }
-                    }
                     items(dataUsage.perNetworkTotals, key = { it.networkKey }) { net ->
                         NetworkHistoryRow(net)
                     }
                 }
             } else {
-                items(dataUsage.perAppData, key = { it.uid }) { app ->
-                    AppDataRow(
-                        item = app,
-                        icon = appIconProvider(app.packageName)
+                if (dataUsage.perAppData.isEmpty()) {
+                    item {
+                        SoftCard(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No app data usage recorded today yet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(dataUsage.perAppData, key = { it.uid }) { app ->
+                        AppDataRow(
+                            item = app,
+                            icon = appIconProvider(app.packageName),
+                            onForceStop = { onForceStopApp(app.packageName) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        ModalBottomSheet(
+            onDismissRequest = { showSettings = false },
+            containerColor = palette.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Network & Data Settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary
+                )
+
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show Speed in Kbps / Mbps",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Off = KB/s & MB/s • On = Kbps & Mbps",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = useBitsPerSec,
+                            onCheckedChange = onToggleUseBitsPerSec
+                        )
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        showSettings = false
+                        onRequestWifiNamePermission()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Allow Wi-Fi Network Name (SSID) Access")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        showSettings = false
+                        onGrantUsagePermission()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Manage Usage Access Permission")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        onClearNetworkHistory()
+                        showSettings = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.warningSoft,
+                        contentColor = palette.warningText
                     )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Reset Saved Per-Network Totals")
                 }
             }
         }
@@ -517,7 +588,8 @@ private fun NetworkHistoryRow(item: NetworkHistoryItem) {
 @Composable
 private fun AppDataRow(
     item: AppDataUsageItem,
-    icon: ImageBitmap?
+    icon: ImageBitmap?,
+    onForceStop: () -> Unit
 ) {
     val palette = LocalPulsePalette.current
     SoftCard(modifier = Modifier.fillMaxWidth()) {
@@ -534,17 +606,29 @@ private fun AppDataRow(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Wi-Fi: ${Formatters.formatBytes(item.wifiBytes)} • Mobile: ${Formatters.formatBytes(item.mobileBytes)}",
+                    text = "${Formatters.formatBytes(item.totalBytes)} • Wi-Fi ${Formatters.formatBytes(item.wifiBytes)} / Mob ${Formatters.formatBytes(item.mobileBytes)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
             }
-            Text(
-                text = Formatters.formatBytes(item.totalBytes),
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.textPrimary,
-                fontWeight = FontWeight.SemiBold
-            )
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onForceStop,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = palette.warningSoft,
+                    contentColor = palette.warningText
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = "Force Stop ${item.appName}",
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Stop", style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

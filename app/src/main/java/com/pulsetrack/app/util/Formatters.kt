@@ -34,8 +34,16 @@ object Formatters {
         }
     }
 
-    fun formatSpeed(bytesPerSec: Long): String {
+    fun formatSpeed(bytesPerSec: Long, useBits: Boolean = false): String {
         val safe = bytesPerSec.coerceAtLeast(0L)
+        if (useBits) {
+            val bits = safe * 8L
+            return when {
+                bits < 1000L -> "$bits bps"
+                bits < 1_000_000L -> String.format(Locale.US, "%.0f Kbps", bits / 1000.0)
+                else -> String.format(Locale.US, "%.2f Mbps", bits / 1_000_000.0)
+            }
+        }
         return when {
             safe < 1024L -> "$safe B/s"
             safe < 1024L * 1024L -> {

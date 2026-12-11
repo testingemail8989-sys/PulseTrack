@@ -1,8 +1,5 @@
 package com.pulsetrack.app.ui.screens
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,19 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.DataUsage
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pulsetrack.app.data.model.ActiveNetworkType
@@ -52,15 +45,14 @@ import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
 import com.pulsetrack.app.ui.theme.ThemeMode
 import com.pulsetrack.app.util.Formatters
-import com.pulsetrack.app.widget.LiveSpeedWidgetProvider
-import com.pulsetrack.app.widget.NetworkDataWidgetProvider
-import com.pulsetrack.app.widget.ScreenTimeWidgetProvider
 
 @Composable
 fun HomeHubScreen(
     themeMode: ThemeMode,
     hasUsagePermission: Boolean,
+    hasOverlayPermission: Boolean,
     liveNotificationEnabled: Boolean,
+    useBitsPerSec: Boolean,
     screenTime: DailyScreenTimeSummary?,
     liveSpeed: LiveNetworkSpeed,
     dataUsage: DataUsageSummary,
@@ -69,10 +61,9 @@ fun HomeHubScreen(
     onOpenThemePicker: () -> Unit,
     onOpenScreenTime: () -> Unit,
     onOpenNetworkData: () -> Unit,
-    onWidgetPinnedFeedback: (String) -> Unit
+    onOpenTopBarWidgets: () -> Unit
 ) {
     val palette = LocalPulsePalette.current
-    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier
@@ -94,7 +85,7 @@ fun HomeHubScreen(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Choose a tracker to inspect full details",
+                        text = "3 modules — tap any section to view & configure",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -120,7 +111,7 @@ fun HomeHubScreen(
             }
         }
 
-        // Module 1: Screen Time & Daily Timeline
+        // Section 1: Screen Time & Daily Timeline
         item {
             SoftCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,7 +160,7 @@ fun HomeHubScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -198,7 +189,7 @@ fun HomeHubScreen(
                     }
 
                     screenTime?.longestIdleBlock?.let { idle ->
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -217,7 +208,7 @@ fun HomeHubScreen(
             }
         }
 
-        // Module 2: Live Network Speed & Data Usage
+        // Section 2: Live Network Speed & Data Usage
         item {
             SoftCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -267,7 +258,7 @@ fun HomeHubScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -295,7 +286,7 @@ fun HomeHubScreen(
                                         color = palette.textMuted
                                     )
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, useBitsPerSec),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary,
                                         fontWeight = FontWeight.SemiBold
@@ -326,7 +317,7 @@ fun HomeHubScreen(
                                         color = palette.textMuted
                                     )
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, useBitsPerSec),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary,
                                         fontWeight = FontWeight.SemiBold
@@ -367,110 +358,94 @@ fun HomeHubScreen(
             }
         }
 
-        // Top Notification Bar Speed Meter Quick Toggle
+        // Section 3: Top Bar Live Speed & Home Screen Widgets
         item {
-            SoftCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            SoftCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenTopBarWidgets
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(palette.networkAccentSoft),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.warningSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Widgets,
+                                    contentDescription = null,
+                                    tint = palette.uploadAccent
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Top Bar & Widgets",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (hasOverlayPermission) {
+                                        "Status bar speed pill + 3 full-width widgets"
+                                    } else {
+                                        "Tap to enable status bar speed & add widgets"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                        IconButton(onClick = onOpenTopBarWidgets) {
                             Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = palette.networkAccent,
-                                modifier = Modifier.size(20.dp)
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open Top Bar & Widgets",
+                                tint = palette.uploadAccent
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surfaceVariant)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Top Bar Live Speed",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "Show ↓/↑ speed in status bar & notification",
+                                text = if (liveNotificationEnabled) {
+                                    if (hasOverlayPermission) "Active next to battery/signals" else "Active in status bar left"
+                                } else {
+                                    "Off — tap switch or use widget shortcut"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
                         }
-                    }
-                    Switch(
-                        checked = liveNotificationEnabled,
-                        onCheckedChange = onToggleLiveNotification
-                    )
-                }
-            }
-        }
-
-        // Home Screen Widgets Section
-        item {
-            SoftCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Widgets,
-                            contentDescription = null,
-                            tint = palette.textSecondary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Home Screen Widgets",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.textPrimary
+                        Switch(
+                            checked = liveNotificationEnabled,
+                            onCheckedChange = onToggleLiveNotification
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Add separate widgets for Screen Time, Real-Time Speed, and Connected Network Usage.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    WidgetPinRow(
-                        title = "Screen Time Widget",
-                        subtitle = "Today's usage, idle gap & top apps",
-                        icon = Icons.Rounded.PhoneAndroid,
-                        accent = palette.screenAccent,
-                        onPin = {
-                            pinWidget(context, ScreenTimeWidgetProvider::class.java, "Screen Time", onWidgetPinnedFeedback)
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    WidgetPinRow(
-                        title = "Live Speed & Network Widget",
-                        subtitle = "Real-time ↓/↑ speed + active network total",
-                        icon = Icons.Rounded.Wifi,
-                        accent = palette.networkAccent,
-                        onPin = {
-                            pinWidget(context, LiveSpeedWidgetProvider::class.java, "Live Speed", onWidgetPinnedFeedback)
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    WidgetPinRow(
-                        title = "Connected Network Data Widget",
-                        subtitle = "Upload, download & total used on current network",
-                        icon = Icons.Rounded.DataUsage,
-                        accent = palette.uploadAccent,
-                        onPin = {
-                            pinWidget(context, NetworkDataWidgetProvider::class.java, "Network Data", onWidgetPinnedFeedback)
-                        }
-                    )
                 }
             }
         }
@@ -481,7 +456,7 @@ fun HomeHubScreen(
 private fun MetricTile(
     label: String,
     value: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalPulsePalette.current
@@ -503,77 +478,5 @@ private fun MetricTile(
             color = accent,
             fontWeight = FontWeight.SemiBold
         )
-    }
-}
-
-@Composable
-private fun WidgetPinRow(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accent: androidx.compose.ui.graphics.Color,
-    onPin: () -> Unit
-) {
-    val palette = LocalPulsePalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(palette.surfaceVariant)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.textPrimary
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary
-            )
-        }
-        FilledTonalButton(
-            onClick = onPin,
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Text("Add")
-        }
-    }
-}
-
-private fun pinWidget(
-    context: android.content.Context,
-    providerClass: Class<*>,
-    label: String,
-    onFeedback: (String) -> Unit
-) {
-    val appWidgetManager = AppWidgetManager.getInstance(context)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appWidgetManager.isRequestPinAppWidgetSupported) {
-        val component = ComponentName(context, providerClass)
-        val requested = appWidgetManager.requestPinAppWidget(component, null, null)
-        if (!requested) {
-            onFeedback("Long-press your home screen -> Widgets -> PulseTrack to add $label Widget.")
-        }
-    } else {
-        onFeedback("Long-press your home screen -> Widgets -> PulseTrack to add $label Widget.")
     }
 }

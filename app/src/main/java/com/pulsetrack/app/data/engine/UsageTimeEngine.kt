@@ -40,7 +40,11 @@ class UsageTimeEngine(private val context: Context) {
         }
     }
 
-    suspend fun loadDailySummary(dayOffset: Int): DailyScreenTimeSummary = withContext(Dispatchers.IO) {
+    suspend fun loadDailySummary(
+        dayOffset: Int,
+        excludeLaunchers: Boolean = true,
+        minIdleMinutes: Int = 2
+    ): DailyScreenTimeSummary = withContext(Dispatchers.IO) {
         val hasPermission = PermissionHelper.hasUsageStatsPermission(context)
         val (dayStartMs, dayEndMs) = Formatters.dayBounds(dayOffset)
 
@@ -57,12 +61,15 @@ class UsageTimeEngine(private val context: Context) {
         val lookbackStart = dayStartMs - 12L * 3_600_000L
         val rawEvents = queryRawEvents(usageStatsManager, lookbackStart, dayEndMs)
 
+        val activeIgnored = if (excludeLaunchers) ignoredPackages else setOf("com.android.systemui")
+
         val result = TimelineAggregator.aggregate(
             events = rawEvents,
             dayStartMs = dayStartMs,
             dayEndMs = dayEndMs,
             appNameResolver = ::resolveAppName,
-            ignoredPackages = ignoredPackages
+            ignoredPackages = activeIgnored,
+            minIdleBlockMs = minIdleMinutes.coerceAtLeast(1) * 60_000L
         )
 
         // Preload app icons on background IO thread so scrolling the list never hits PackageManager on UI thread

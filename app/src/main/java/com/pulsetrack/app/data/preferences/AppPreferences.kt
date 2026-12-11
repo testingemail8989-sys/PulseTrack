@@ -9,6 +9,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
+enum class TopBarAlignment(val id: String, val label: String) {
+    LEFT("left", "Left (Near Clock)"),
+    CENTER("center", "Center"),
+    RIGHT("right", "Right (Near Battery & Signals)");
+
+    companion object {
+        fun fromId(id: String?): TopBarAlignment =
+            entries.firstOrNull { it.id == id } ?: RIGHT
+    }
+}
+
 class AppPreferences(context: Context) {
 
     private val prefs = context.getSharedPreferences("pulsetrack_prefs", Context.MODE_PRIVATE)
@@ -20,6 +31,34 @@ class AppPreferences(context: Context) {
         prefs.getBoolean(KEY_LIVE_NOTIFICATION, false)
     )
     val liveNotificationEnabled: StateFlow<Boolean> = _liveNotificationEnabled.asStateFlow()
+
+    private val _topBarAlignment = MutableStateFlow(
+        TopBarAlignment.fromId(prefs.getString(KEY_TOP_BAR_ALIGN, TopBarAlignment.RIGHT.id))
+    )
+    val topBarAlignment: StateFlow<TopBarAlignment> = _topBarAlignment.asStateFlow()
+
+    private val _topBarXOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_X_DP, 76))
+    val topBarXOffsetDp: StateFlow<Int> = _topBarXOffsetDp.asStateFlow()
+
+    private val _topBarYOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_Y_DP, 4))
+    val topBarYOffsetDp: StateFlow<Int> = _topBarYOffsetDp.asStateFlow()
+
+    private val _topBarPillBg = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_PILL_BG, true))
+    val topBarPillBg: StateFlow<Boolean> = _topBarPillBg.asStateFlow()
+
+    private val _topBarTextSizeSp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_TEXT_SP, 10))
+    val topBarTextSizeSp: StateFlow<Int> = _topBarTextSizeSp.asStateFlow()
+
+    // Screen Time section settings
+    private val _excludeLaunchers = MutableStateFlow(prefs.getBoolean(KEY_EXCLUDE_LAUNCHERS, true))
+    val excludeLaunchers: StateFlow<Boolean> = _excludeLaunchers.asStateFlow()
+
+    private val _idleMinMinutes = MutableStateFlow(prefs.getInt(KEY_IDLE_MIN_MINUTES, 2))
+    val idleMinMinutes: StateFlow<Int> = _idleMinMinutes.asStateFlow()
+
+    // Network & Data section settings
+    private val _useBitsPerSec = MutableStateFlow(prefs.getBoolean(KEY_USE_BITS_PER_SEC, false))
+    val useBitsPerSec: StateFlow<Boolean> = _useBitsPerSec.asStateFlow()
 
     private val _networkHistory = MutableStateFlow(loadNetworkHistory())
     val networkHistory: StateFlow<List<NetworkHistoryItem>> = _networkHistory.asStateFlow()
@@ -39,6 +78,50 @@ class AppPreferences(context: Context) {
     fun setLiveNotificationEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LIVE_NOTIFICATION, enabled).apply()
         _liveNotificationEnabled.value = enabled
+    }
+
+    fun setTopBarAlignment(alignment: TopBarAlignment) {
+        prefs.edit().putString(KEY_TOP_BAR_ALIGN, alignment.id).apply()
+        _topBarAlignment.value = alignment
+    }
+
+    fun setTopBarXOffsetDp(dp: Int) {
+        val clamped = dp.coerceIn(0, 220)
+        prefs.edit().putInt(KEY_TOP_BAR_X_DP, clamped).apply()
+        _topBarXOffsetDp.value = clamped
+    }
+
+    fun setTopBarYOffsetDp(dp: Int) {
+        val clamped = dp.coerceIn(-10, 48)
+        prefs.edit().putInt(KEY_TOP_BAR_Y_DP, clamped).apply()
+        _topBarYOffsetDp.value = clamped
+    }
+
+    fun setTopBarPillBg(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TOP_BAR_PILL_BG, enabled).apply()
+        _topBarPillBg.value = enabled
+    }
+
+    fun setTopBarTextSizeSp(sp: Int) {
+        val clamped = sp.coerceIn(8, 14)
+        prefs.edit().putInt(KEY_TOP_BAR_TEXT_SP, clamped).apply()
+        _topBarTextSizeSp.value = clamped
+    }
+
+    fun setExcludeLaunchers(exclude: Boolean) {
+        prefs.edit().putBoolean(KEY_EXCLUDE_LAUNCHERS, exclude).apply()
+        _excludeLaunchers.value = exclude
+    }
+
+    fun setIdleMinMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(1, 30)
+        prefs.edit().putInt(KEY_IDLE_MIN_MINUTES, clamped).apply()
+        _idleMinMinutes.value = clamped
+    }
+
+    fun setUseBitsPerSec(useBits: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_BITS_PER_SEC, useBits).apply()
+        _useBitsPerSec.value = useBits
     }
 
     fun recordNetworkTraffic(
@@ -135,6 +218,14 @@ class AppPreferences(context: Context) {
     companion object {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_LIVE_NOTIFICATION = "live_notification"
+        private const val KEY_TOP_BAR_ALIGN = "top_bar_align"
+        private const val KEY_TOP_BAR_X_DP = "top_bar_x_dp"
+        private const val KEY_TOP_BAR_Y_DP = "top_bar_y_dp"
+        private const val KEY_TOP_BAR_PILL_BG = "top_bar_pill_bg"
+        private const val KEY_TOP_BAR_TEXT_SP = "top_bar_text_sp"
+        private const val KEY_EXCLUDE_LAUNCHERS = "exclude_launchers"
+        private const val KEY_IDLE_MIN_MINUTES = "idle_min_minutes"
+        private const val KEY_USE_BITS_PER_SEC = "use_bits_per_sec"
         private const val KEY_NETWORK_HISTORY_JSON = "network_history_json"
         private const val KEY_WIDGET_ST_TOTAL = "widget_st_total"
         private const val KEY_WIDGET_ST_IDLE = "widget_st_idle"

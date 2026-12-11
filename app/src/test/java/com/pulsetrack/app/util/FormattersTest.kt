@@ -19,6 +19,8 @@ class FormattersTest {
         assertEquals("512 B/s", Formatters.formatSpeed(512L))
         assertEquals("24.0 KB/s", Formatters.formatSpeed(24 * 1024L))
         assertEquals("2.50 MB/s", Formatters.formatSpeed((2.5 * 1024 * 1024).toLong()))
+        assertEquals("800 Kbps", Formatters.formatSpeed(100_000L, useBits = true))
+        assertEquals("8.00 Mbps", Formatters.formatSpeed(1_000_000L, useBits = true))
     }
 
     @Test
