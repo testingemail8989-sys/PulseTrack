@@ -54,10 +54,10 @@ class AppPreferences(context: Context) {
     private val _topBarXOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_X_DP, 0))
     val topBarXOffsetDp: StateFlow<Int> = _topBarXOffsetDp.asStateFlow()
 
-    private val _topBarYOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_Y_DP, 4))
+    private val _topBarYOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_Y_DP, 0))
     val topBarYOffsetDp: StateFlow<Int> = _topBarYOffsetDp.asStateFlow()
 
-    private val _topBarCameraGapDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_GAP_DP, 48))
+    private val _topBarCameraGapDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_GAP_DP, 52))
     val topBarCameraGapDp: StateFlow<Int> = _topBarCameraGapDp.asStateFlow()
 
     private val _topBarFixedWidth = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_FIXED_W, true))
@@ -114,7 +114,7 @@ class AppPreferences(context: Context) {
     }
 
     fun setTopBarYOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(-10, 48)
+        val clamped = dp.coerceIn(-60, 48)
         prefs.edit().putInt(KEY_TOP_BAR_Y_DP, clamped).apply()
         _topBarYOffsetDp.value = clamped
     }

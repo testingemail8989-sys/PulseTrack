@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
@@ -28,7 +29,8 @@ class TopBarOverlayController(
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var containerView: LinearLayout? = null
+    private var rootFrame: FrameLayout? = null
+    private var pillRow: LinearLayout? = null
     private var downloadView: TextView? = null
     private var spacerView: View? = null
     private var uploadView: TextView? = null
@@ -46,7 +48,7 @@ class TopBarOverlayController(
                 return@post
             }
 
-            val justAttached = containerView == null
+            val justAttached = rootFrame == null
             ensureAttached()
             if (justAttached) {
                 applyStyleAndPosition()
@@ -71,13 +73,9 @@ class TopBarOverlayController(
                 hideInternal()
                 return@post
             }
-            // Re-attach so gravity/insets changes always apply cleanly at top edge on all OEMs
             hideInternal()
-            val justAttached = containerView == null
             ensureAttached()
-            if (justAttached) {
-                applyStyleAndPosition()
-            }
+            applyStyleAndPosition()
             updateSpeed(lastSpeed)
         }
     }
@@ -86,16 +84,21 @@ class TopBarOverlayController(
         mainHandler.post { hideInternal() }
     }
 
+    private fun getStatusBarHeightPx(): Int {
+        val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val measured = if (resId > 0) context.resources.getDimensionPixelSize(resId) else 0
+        val minPx = (28 * context.resources.displayMetrics.density).toInt()
+        return maxOf(measured, minPx)
+    }
+
     private fun buildLayoutParams(): WindowManager.LayoutParams {
         val density = context.resources.displayMetrics.density
-        val alignment = preferences.topBarAlignment.value
-        val xPx = (preferences.topBarXOffsetDp.value * density).toInt()
         val yPx = (preferences.topBarYOffsetDp.value * density).toInt()
 
         @Suppress("DEPRECATION")
         return WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            getStatusBarHeightPx(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -103,32 +106,30 @@ class TopBarOverlayController(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = when (alignment) {
-                TopBarAlignment.LEFT -> Gravity.TOP or Gravity.START
-                TopBarAlignment.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                TopBarAlignment.RIGHT -> Gravity.TOP or Gravity.END
-            }
-            x = if (alignment == TopBarAlignment.CENTER) xPx else xPx.coerceAtLeast(0)
+            // Pin window strictly to the top-left of the screen across the status bar band
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
             y = yPx
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 fitInsetsTypes = 0
                 fitInsetsSides = 0
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
     }
 
     private fun ensureAttached() {
-        if (containerView != null) return
+        if (rootFrame != null) return
 
         val dl = createSpeedTextView()
         val gap = View(context)
         val ul = createSpeedTextView()
 
-        val root = LinearLayout(context).apply {
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(dl)
@@ -136,11 +137,25 @@ class TopBarOverlayController(
             addView(ul)
         }
 
+        val frame = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                row,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
+                )
+            )
+        }
+
         val params = buildLayoutParams()
 
         runCatching {
-            windowManager.addView(root, params)
-            containerView = root
+            windowManager.addView(frame, params)
+            rootFrame = frame
+            pillRow = row
             downloadView = dl
             spacerView = gap
             uploadView = ul
@@ -159,24 +174,51 @@ class TopBarOverlayController(
     }
 
     private fun applyStyleAndPosition() {
-        val root = containerView ?: return
+        val frame = rootFrame ?: return
+        val row = pillRow ?: return
         val dl = downloadView ?: return
         val gap = spacerView ?: return
         val ul = uploadView ?: return
         val params = layoutParams ?: return
         val density = context.resources.displayMetrics.density
 
+        // Keep WindowManager window pinned to top edge
+        params.gravity = Gravity.TOP or Gravity.START
+        params.x = 0
+        params.y = (preferences.topBarYOffsetDp.value * density).toInt()
+        params.height = getStatusBarHeightPx()
+
+        // Position the speed pills horizontally inside the top status bar band
         val alignment = preferences.topBarAlignment.value
         val xPx = (preferences.topBarXOffsetDp.value * density).toInt()
-        val yPx = (preferences.topBarYOffsetDp.value * density).toInt()
-
-        params.gravity = when (alignment) {
-            TopBarAlignment.LEFT -> Gravity.TOP or Gravity.START
-            TopBarAlignment.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            TopBarAlignment.RIGHT -> Gravity.TOP or Gravity.END
+        val rowLp = (row.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        when (alignment) {
+            TopBarAlignment.LEFT -> {
+                rowLp.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                rowLp.marginStart = xPx.coerceAtLeast(0)
+                rowLp.marginEnd = 0
+            }
+            TopBarAlignment.CENTER -> {
+                rowLp.gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
+                if (xPx >= 0) {
+                    rowLp.marginStart = xPx
+                    rowLp.marginEnd = 0
+                } else {
+                    rowLp.marginStart = 0
+                    rowLp.marginEnd = -xPx
+                }
+            }
+            TopBarAlignment.RIGHT -> {
+                rowLp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                rowLp.marginStart = 0
+                rowLp.marginEnd = xPx.coerceAtLeast(0)
+            }
         }
-        params.x = if (alignment == TopBarAlignment.CENTER) xPx else xPx.coerceAtLeast(0)
-        params.y = yPx
+        row.layoutParams = rowLp
 
         val textSp = preferences.topBarTextSizeSp.value.toFloat()
         dl.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
@@ -227,13 +269,14 @@ class TopBarOverlayController(
             }
         }
 
-        runCatching { windowManager.updateViewLayout(root, params) }
+        runCatching { windowManager.updateViewLayout(frame, params) }
     }
 
     private fun hideInternal() {
-        val view = containerView ?: return
+        val view = rootFrame ?: return
         runCatching { windowManager.removeViewImmediate(view) }
-        containerView = null
+        rootFrame = null
+        pillRow = null
         downloadView = null
         spacerView = null
         uploadView = null

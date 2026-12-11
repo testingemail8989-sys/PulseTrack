@@ -216,8 +216,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetTopBarPosition() {
         preferences.setTopBarAlignment(TopBarAlignment.CENTER)
         preferences.setTopBarXOffsetDp(0)
-        preferences.setTopBarYOffsetDp(4)
-        preferences.setTopBarCameraGapDp(48)
+        preferences.setTopBarYOffsetDp(0)
+        preferences.setTopBarCameraGapDp(52)
         preferences.setTopBarFixedWidth(true)
         preferences.setTopBarPillBg(true)
         preferences.setTopBarTextSizeSp(10)

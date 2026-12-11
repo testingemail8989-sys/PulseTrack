@@ -352,7 +352,7 @@ fun TopBarWidgetsScreen(
                         Slider(
                             value = topBarYOffsetDp.toFloat(),
                             onValueChange = { onChangeYOffset(it.roundToInt()) },
-                            valueRange = -10f..48f
+                            valueRange = -60f..48f
                         )
                     }
                 }

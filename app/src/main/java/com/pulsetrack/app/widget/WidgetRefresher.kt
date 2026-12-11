@@ -65,6 +65,8 @@ object WidgetRefresher {
         for (id in ids) {
             val views = RemoteViews(context.packageName, R.layout.widget_screen_time).apply {
                 setInt(R.id.widget_bg_image, "setColorFilter", palette.widgetBgHex)
+                setInt(R.id.bg_st_badge, "setColorFilter", palette.screenAccentSoft.toArgb())
+                setInt(R.id.bg_st_strip, "setColorFilter", palette.widgetCardHex)
                 setInt(R.id.bg_st_refresh, "setColorFilter", palette.widgetCardHex)
 
                 setTextColor(R.id.tv_st_title, palette.widgetAccentHex)
@@ -146,27 +148,25 @@ object WidgetRefresher {
             for (id in speedIds) {
                 val views = RemoteViews(context.packageName, R.layout.widget_live_speed).apply {
                     setInt(R.id.widget_speed_bg, "setColorFilter", palette.widgetBgHex)
+                    setInt(R.id.bg_dl_pill, "setColorFilter", palette.networkAccentSoft.toArgb())
+                    setInt(R.id.bg_ul_pill, "setColorFilter", palette.widgetCardHex)
                     setInt(R.id.bg_speed_refresh, "setColorFilter", palette.widgetCardHex)
                     setInt(R.id.bg_speed_topbar, "setColorFilter", topBarBgColor)
 
                     setTextColor(R.id.tv_speed_network, palette.widgetSecondAccentHex)
-                    setTextColor(R.id.tv_dl_speed, palette.widgetTextHex)
-                    setTextColor(R.id.tv_ul_speed, palette.widgetAccentHex)
                     setTextColor(R.id.tv_speed_network_used, palette.widgetSubtextHex)
+                    setTextColor(R.id.tv_dl_speed, palette.downloadAccent.toArgb())
+                    setTextColor(R.id.tv_ul_speed, palette.uploadAccent.toArgb())
                     setTextColor(R.id.tv_speed_refresh, palette.widgetSecondAccentHex)
                     setTextColor(R.id.tv_speed_topbar, topBarTextColor)
 
                     setTextViewText(R.id.tv_speed_network, networkLabel)
-                    setTextViewText(R.id.tv_dl_speed, "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, unitMode)}")
-                    setTextViewText(R.id.tv_ul_speed, "↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, unitMode)}")
                     setTextViewText(
                         R.id.tv_speed_network_used,
-                        if (speed.isConnected) {
-                            "Used (${speed.networkName}): ${Formatters.formatBytes(connectedTotalBytes)}"
-                        } else {
-                            "No active connection"
-                        }
+                        if (speed.isConnected) Formatters.formatBytes(connectedTotalBytes) else "0 B"
                     )
+                    setTextViewText(R.id.tv_dl_speed, "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, unitMode)}")
+                    setTextViewText(R.id.tv_ul_speed, "↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, unitMode)}")
                     setTextViewText(R.id.tv_speed_topbar, topBarLabel)
 
                     setOnClickPendingIntent(R.id.widget_speed_content, openNetworkIntent)
@@ -177,7 +177,7 @@ object WidgetRefresher {
             }
         }
 
-        // Update Widget 3: Connected Network Data Summary (dedicated to connected network usage)
+        // Update Widget 3: Connected Network Data Summary
         val dataIds = manager.getAppWidgetIds(ComponentName(context, NetworkDataWidgetProvider::class.java))
         if (dataIds.isNotEmpty()) {
             val refreshDataIntent = PendingIntent.getBroadcast(
@@ -190,16 +190,18 @@ object WidgetRefresher {
             )
 
             val todayBreakdown = if (dataSummary != null && dataSummary.hasUsagePermission) {
-                "↓ ${Formatters.formatBytes(connectedRxBytes)}  •  ↑ ${Formatters.formatBytes(connectedTxBytes)}\n" +
-                    "Today: Wi-Fi ${Formatters.formatBytes(dataSummary.todayWifiTotalBytes)} | Mob ${Formatters.formatBytes(dataSummary.todayMobileTotalBytes)}"
+                "↓ ${Formatters.formatBytes(connectedRxBytes)}  ↑ ${Formatters.formatBytes(connectedTxBytes)}  •  " +
+                    "Wi-Fi ${Formatters.formatBytes(dataSummary.todayWifiTotalBytes)}"
             } else {
-                "↓ ${Formatters.formatBytes(connectedRxBytes)}  •  ↑ ${Formatters.formatBytes(connectedTxBytes)}\n" +
-                    "Session: ${Formatters.formatBytes(app.networkMonitorEngine.connectedSessionBytes.value)}"
+                "↓ ${Formatters.formatBytes(connectedRxBytes)}  ↑ ${Formatters.formatBytes(connectedTxBytes)}  •  " +
+                    "Session ${Formatters.formatBytes(app.networkMonitorEngine.connectedSessionBytes.value)}"
             }
 
             for (id in dataIds) {
                 val views = RemoteViews(context.packageName, R.layout.widget_network_data).apply {
                     setInt(R.id.widget_data_bg, "setColorFilter", palette.widgetBgHex)
+                    setInt(R.id.bg_data_badge, "setColorFilter", palette.networkAccentSoft.toArgb())
+                    setInt(R.id.bg_data_strip, "setColorFilter", palette.widgetCardHex)
                     setInt(R.id.bg_data_refresh, "setColorFilter", palette.widgetCardHex)
 
                     setTextColor(R.id.tv_data_network_name, palette.widgetSecondAccentHex)
@@ -207,7 +209,7 @@ object WidgetRefresher {
                     setTextColor(R.id.tv_data_breakdown, palette.widgetSubtextHex)
                     setTextColor(R.id.tv_data_refresh, palette.widgetAccentHex)
 
-                    setTextViewText(R.id.tv_data_network_name, "${speed.networkName}  •  ")
+                    setTextViewText(R.id.tv_data_network_name, speed.networkName)
                     setTextViewText(R.id.tv_data_total, Formatters.formatBytes(connectedTotalBytes))
                     setTextViewText(R.id.tv_data_breakdown, todayBreakdown)
 
