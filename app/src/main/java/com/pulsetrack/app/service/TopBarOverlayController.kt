@@ -5,14 +5,18 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.data.preferences.AppPreferences
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
 import com.pulsetrack.app.util.Formatters
 import com.pulsetrack.app.util.PermissionHelper
@@ -23,7 +27,11 @@ class TopBarOverlayController(
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var overlayView: TextView? = null
+
+    private var containerView: LinearLayout? = null
+    private var downloadView: TextView? = null
+    private var spacerView: View? = null
+    private var uploadView: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lastSpeed = LiveNetworkSpeed()
 
@@ -41,13 +49,13 @@ class TopBarOverlayController(
             ensureAttached()
             applyStyleAndPosition()
 
-            val useBits = preferences.useBitsPerSec.value
-            val dl = Formatters.formatSpeed(speed.downloadBytesPerSec, useBits)
-            val ul = Formatters.formatSpeed(speed.uploadBytesPerSec, useBits)
-            overlayView?.text = if (speed.isConnected) {
-                "↓ $dl  ↑ $ul"
+            val unitMode = preferences.speedUnitMode.value
+            if (speed.isConnected) {
+                downloadView?.text = "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, unitMode)}"
+                uploadView?.text = "↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, unitMode)}"
             } else {
-                "Offline"
+                downloadView?.text = "↓ --"
+                uploadView?.text = "↑ --"
             }
         }
     }
@@ -71,12 +79,18 @@ class TopBarOverlayController(
     }
 
     private fun ensureAttached() {
-        if (overlayView != null) return
+        if (containerView != null) return
 
-        val tv = TextView(context).apply {
-            setSingleLine(true)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+        val dl = createSpeedTextView()
+        val gap = View(context)
+        val ul = createSpeedTextView()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(dl)
+            addView(gap)
+            addView(ul)
         }
 
         @Suppress("DEPRECATION")
@@ -89,26 +103,43 @@ class TopBarOverlayController(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         runCatching {
-            windowManager.addView(tv, params)
-            overlayView = tv
+            windowManager.addView(root, params)
+            containerView = root
+            downloadView = dl
+            spacerView = gap
+            uploadView = ul
             layoutParams = params
         }
     }
 
+    private fun createSpeedTextView(): TextView {
+        return TextView(context).apply {
+            setSingleLine(true)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+        }
+    }
+
     private fun applyStyleAndPosition() {
-        val tv = overlayView ?: return
+        val root = containerView ?: return
+        val dl = downloadView ?: return
+        val gap = spacerView ?: return
+        val ul = uploadView ?: return
         val params = layoutParams ?: return
         val density = context.resources.displayMetrics.density
 
         val alignment = preferences.topBarAlignment.value
-        val xPx = if (alignment == TopBarAlignment.CENTER) {
-            0
-        } else {
-            (preferences.topBarXOffsetDp.value * density).toInt()
-        }
+        val xPx = (preferences.topBarXOffsetDp.value * density).toInt()
         val yPx = (preferences.topBarYOffsetDp.value * density).toInt()
 
         params.gravity = when (alignment) {
@@ -116,35 +147,68 @@ class TopBarOverlayController(
             TopBarAlignment.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
             TopBarAlignment.RIGHT -> Gravity.TOP or Gravity.END
         }
-        params.x = xPx
+        params.x = if (alignment == TopBarAlignment.CENTER) xPx else xPx.coerceAtLeast(0)
         params.y = yPx
 
         val textSp = preferences.topBarTextSizeSp.value.toFloat()
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        dl.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+        ul.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
 
-        if (preferences.topBarPillBg.value) {
-            val padH = (6 * density).toInt()
-            val padV = (2 * density).toInt()
-            tv.setPadding(padH, padV, padH, padV)
-            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-            tv.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 10f * density
-                setColor(0xCC18202C.toInt())
+        val usePillBg = preferences.topBarPillBg.value
+        val padH = if (usePillBg) (6 * density).toInt() else (2 * density).toInt()
+        val padV = if (usePillBg) (2 * density).toInt() else 0
+
+        val fixedWidthPx = if (preferences.topBarFixedWidth.value) {
+            val sample = when (preferences.speedUnitMode.value) {
+                SpeedUnitMode.KBPS_MBPS, SpeedUnitMode.MBPS_ONLY -> "↓ 999.9 Mbps"
+                else -> "↓ 999.9 KB/s"
             }
+            dl.paint.measureText(sample).toInt() + padH * 2
         } else {
-            tv.setPadding(0, 0, 0, 0)
-            tv.background = null
-            tv.setShadowLayer(3f, 0f, 1f, 0xCC000000.toInt())
+            LinearLayout.LayoutParams.WRAP_CONTENT
         }
 
-        runCatching { windowManager.updateViewLayout(tv, params) }
+        val dlLp = (dl.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(fixedWidthPx, LinearLayout.LayoutParams.WRAP_CONTENT)
+        dlLp.width = fixedWidthPx
+        dl.layoutParams = dlLp
+
+        val ulLp = (ul.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(fixedWidthPx, LinearLayout.LayoutParams.WRAP_CONTENT)
+        ulLp.width = fixedWidthPx
+        ul.layoutParams = ulLp
+
+        val gapPx = (preferences.topBarCameraGapDp.value * density).toInt()
+        val gapLp = (gap.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(gapPx, 1)
+        gapLp.width = gapPx
+        gap.layoutParams = gapLp
+
+        listOf(dl, ul).forEach { tv ->
+            tv.setPadding(padH, padV, padH, padV)
+            if (usePillBg) {
+                tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+                tv.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 10f * density
+                    setColor(0xCC18202C.toInt())
+                }
+            } else {
+                tv.background = null
+                tv.setShadowLayer(3f, 0f, 1f, 0xCC000000.toInt())
+            }
+        }
+
+        runCatching { windowManager.updateViewLayout(root, params) }
     }
 
     private fun hideInternal() {
-        val view = overlayView ?: return
+        val view = containerView ?: return
         runCatching { windowManager.removeViewImmediate(view) }
-        overlayView = null
+        containerView = null
+        downloadView = null
+        spacerView = null
+        uploadView = null
         layoutParams = null
     }
 }

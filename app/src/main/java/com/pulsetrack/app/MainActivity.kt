@@ -67,11 +67,13 @@ class MainActivity : ComponentActivity() {
             val topBarAlignment by viewModel.topBarAlignment.collectAsStateWithLifecycle()
             val topBarXOffsetDp by viewModel.topBarXOffsetDp.collectAsStateWithLifecycle()
             val topBarYOffsetDp by viewModel.topBarYOffsetDp.collectAsStateWithLifecycle()
+            val topBarCameraGapDp by viewModel.topBarCameraGapDp.collectAsStateWithLifecycle()
+            val topBarFixedWidth by viewModel.topBarFixedWidth.collectAsStateWithLifecycle()
             val topBarPillBg by viewModel.topBarPillBg.collectAsStateWithLifecycle()
             val topBarTextSizeSp by viewModel.topBarTextSizeSp.collectAsStateWithLifecycle()
             val excludeLaunchers by viewModel.excludeLaunchers.collectAsStateWithLifecycle()
             val idleMinMinutes by viewModel.idleMinMinutes.collectAsStateWithLifecycle()
-            val useBitsPerSec by viewModel.useBitsPerSec.collectAsStateWithLifecycle()
+            val speedUnitMode by viewModel.speedUnitMode.collectAsStateWithLifecycle()
 
             var showThemePicker by remember { mutableStateOf(false) }
             val navController = rememberNavController()
@@ -138,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                     hasUsagePermission = hasUsagePermission,
                                     hasOverlayPermission = hasOverlayPermission,
                                     liveNotificationEnabled = liveNotificationEnabled,
-                                    useBitsPerSec = useBitsPerSec,
+                                    speedUnitMode = speedUnitMode,
                                     screenTime = screenTime,
                                     liveSpeed = liveSpeed,
                                     dataUsage = dataUsage,
@@ -183,8 +185,8 @@ class MainActivity : ComponentActivity() {
                                     dataUsage = dataUsage,
                                     hasUsagePermission = hasUsagePermission,
                                     hasWifiNamePermission = hasWifiNamePermission,
-                                    useBitsPerSec = useBitsPerSec,
-                                    onToggleUseBitsPerSec = viewModel::setUseBitsPerSec,
+                                    speedUnitMode = speedUnitMode,
+                                    onChangeSpeedUnitMode = viewModel::setSpeedUnitMode,
                                     onRequestWifiNamePermission = {
                                         val perms = buildList {
                                             add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -215,8 +217,11 @@ class MainActivity : ComponentActivity() {
                                     topBarAlignment = topBarAlignment,
                                     topBarXOffsetDp = topBarXOffsetDp,
                                     topBarYOffsetDp = topBarYOffsetDp,
+                                    topBarCameraGapDp = topBarCameraGapDp,
+                                    topBarFixedWidth = topBarFixedWidth,
                                     topBarPillBg = topBarPillBg,
                                     topBarTextSizeSp = topBarTextSizeSp,
+                                    speedUnitMode = speedUnitMode,
                                     onToggleLiveNotification = ::enableTopBarSpeedFlow,
                                     onRequestOverlayPermission = {
                                         PermissionHelper.openOverlaySettings(this@MainActivity)
@@ -229,8 +234,11 @@ class MainActivity : ComponentActivity() {
                                     onChangeAlignment = viewModel::setTopBarAlignment,
                                     onChangeXOffset = viewModel::setTopBarXOffsetDp,
                                     onChangeYOffset = viewModel::setTopBarYOffsetDp,
+                                    onChangeCameraGap = viewModel::setTopBarCameraGapDp,
+                                    onToggleFixedWidth = viewModel::setTopBarFixedWidth,
                                     onTogglePillBg = viewModel::setTopBarPillBg,
                                     onChangeTextSize = viewModel::setTopBarTextSizeSp,
+                                    onChangeSpeedUnitMode = viewModel::setSpeedUnitMode,
                                     onResetPosition = viewModel::resetTopBarPosition,
                                     onOpenThemePicker = { showThemePicker = true },
                                     onWidgetPinnedFeedback = { msg ->

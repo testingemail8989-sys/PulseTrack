@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,11 +31,11 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import com.pulsetrack.app.data.model.AppDataUsageItem
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.data.model.NetworkHistoryItem
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.ui.components.AppIconImage
 import com.pulsetrack.app.ui.components.LiveSpeedSparkline
 import com.pulsetrack.app.ui.components.SoftCard
@@ -61,7 +64,7 @@ import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
 import com.pulsetrack.app.util.Formatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NetworkDataScreen(
     liveSpeed: LiveNetworkSpeed,
@@ -69,8 +72,8 @@ fun NetworkDataScreen(
     dataUsage: DataUsageSummary,
     hasUsagePermission: Boolean,
     hasWifiNamePermission: Boolean,
-    useBitsPerSec: Boolean,
-    onToggleUseBitsPerSec: (Boolean) -> Unit,
+    speedUnitMode: SpeedUnitMode,
+    onChangeSpeedUnitMode: (SpeedUnitMode) -> Unit,
     onRequestWifiNamePermission: () -> Unit,
     onGrantUsagePermission: () -> Unit,
     onClearNetworkHistory: () -> Unit,
@@ -230,7 +233,7 @@ fun NetworkDataScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, useBitsPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, speedUnitMode),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = palette.downloadAccent,
                                         fontWeight = FontWeight.SemiBold
@@ -259,7 +262,7 @@ fun NetworkDataScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, useBitsPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, speedUnitMode),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = palette.uploadAccent,
                                         fontWeight = FontWeight.SemiBold
@@ -463,29 +466,30 @@ fun NetworkDataScreen(
                 )
 
                 SoftCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Show Speed in Kbps / Mbps",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Off = KB/s & MB/s • On = Kbps & Mbps",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Switch(
-                            checked = useBitsPerSec,
-                            onCheckedChange = onToggleUseBitsPerSec
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Speed Unit Format",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
                         )
+                        Text(
+                            text = "Applies to app, widgets & top status bar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SpeedUnitMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = speedUnitMode == mode,
+                                    onClick = { onChangeSpeedUnitMode(mode) },
+                                    label = { Text(mode.shortLabel) }
+                                )
+                            }
+                        }
                     }
                 }
 

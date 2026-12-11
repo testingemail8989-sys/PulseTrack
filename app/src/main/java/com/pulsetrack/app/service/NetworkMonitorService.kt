@@ -189,13 +189,13 @@ class NetworkMonitorService : Service() {
         )
 
         val app = applicationContext as PulseTrackApp
-        val useBits = app.preferences.useBitsPerSec.value
+        val unitMode = app.preferences.speedUnitMode.value
         val networkUsedBytes = summary?.connectedNetworkTotalBytes
             ?: app.preferences.getNetworkTotal(speed.networkKey)?.totalBytes
             ?: app.networkMonitorEngine.connectedSessionBytes.value
 
         val title = if (speed.isConnected) {
-            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, useBits)}   •   ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, useBits)}"
+            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, unitMode)}   •   ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, unitMode)}"
         } else {
             "PulseTrack • Offline"
         }

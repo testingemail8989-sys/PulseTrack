@@ -1,5 +1,6 @@
 package com.pulsetrack.app.util
 
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -16,11 +17,14 @@ class FormattersTest {
 
     @Test
     fun `formats speed units cleanly`() {
-        assertEquals("512 B/s", Formatters.formatSpeed(512L))
-        assertEquals("24.0 KB/s", Formatters.formatSpeed(24 * 1024L))
-        assertEquals("2.50 MB/s", Formatters.formatSpeed((2.5 * 1024 * 1024).toLong()))
-        assertEquals("800 Kbps", Formatters.formatSpeed(100_000L, useBits = true))
-        assertEquals("8.00 Mbps", Formatters.formatSpeed(1_000_000L, useBits = true))
+        assertEquals("0 KB/s", Formatters.formatSpeed(0L, SpeedUnitMode.KB_MB))
+        assertEquals("24 KB/s", Formatters.formatSpeed(24 * 1024L, SpeedUnitMode.KB_MB))
+        assertEquals("2.50 MB/s", Formatters.formatSpeed((2.5 * 1024 * 1024).toLong(), SpeedUnitMode.KB_MB))
+        assertEquals("2048 KB/s", Formatters.formatSpeed(2 * 1024 * 1024L, SpeedUnitMode.KB_ONLY))
+        assertEquals("0.50 MB/s", Formatters.formatSpeed(512 * 1024L, SpeedUnitMode.MB_ONLY))
+        assertEquals("800 Kbps", Formatters.formatSpeed(100_000L, SpeedUnitMode.KBPS_MBPS))
+        assertEquals("8.00 Mbps", Formatters.formatSpeed(1_000_000L, SpeedUnitMode.MBPS_ONLY))
+        assertEquals("512 B/s", Formatters.formatSpeed(512L, SpeedUnitMode.ALL_BYTES))
     }
 
     @Test

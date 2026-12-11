@@ -76,7 +76,6 @@ object WidgetRefresher {
                 setTextViewText(R.id.tv_st_idle, idle)
                 setTextViewText(R.id.tv_st_apps, compactApps)
 
-                // Separate click regions: content opens app, refresh button only refreshes
                 setOnClickPendingIntent(R.id.widget_st_content, openIntent)
                 setOnClickPendingIntent(R.id.btn_st_refresh, refreshIntent)
             }
@@ -92,7 +91,7 @@ object WidgetRefresher {
         val app = context.applicationContext as PulseTrackApp
         val speed = liveSpeed ?: app.networkMonitorEngine.liveSpeed.value
         val palette = paletteFor(app.preferences.getThemeModeSync())
-        val useBits = app.preferences.useBitsPerSec.value
+        val unitMode = app.preferences.speedUnitMode.value
         val topBarOn = app.preferences.liveNotificationEnabled.value
 
         val historyItem = app.preferences.getNetworkTotal(speed.networkKey)
@@ -112,15 +111,15 @@ object WidgetRefresher {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val topBarLabel = if (topBarOn) "Top: ON" else "Top: OFF"
-        val topBarBgColor = if (topBarOn) palette.widgetSecondAccentHex else palette.widgetCardHex
-        val topBarTextColor = if (topBarOn) palette.widgetBgHex else palette.widgetTextHex
-
         val manager = AppWidgetManager.getInstance(context)
 
-        // Update Widget 2: Live Speed & Network
+        // Update Widget 2: Live Speed & Network (owns the Top Bar ON/OFF shortcut button)
         val speedIds = manager.getAppWidgetIds(ComponentName(context, LiveSpeedWidgetProvider::class.java))
         if (speedIds.isNotEmpty()) {
+            val topBarLabel = if (topBarOn) "Top: ON" else "Top: OFF"
+            val topBarBgColor = if (topBarOn) palette.widgetSecondAccentHex else palette.widgetCardHex
+            val topBarTextColor = if (topBarOn) palette.widgetBgHex else palette.widgetTextHex
+
             val refreshSpeedIntent = PendingIntent.getBroadcast(
                 context,
                 202,
@@ -157,8 +156,8 @@ object WidgetRefresher {
                     setTextColor(R.id.tv_speed_topbar, topBarTextColor)
 
                     setTextViewText(R.id.tv_speed_network, networkLabel)
-                    setTextViewText(R.id.tv_dl_speed, "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, useBits)}")
-                    setTextViewText(R.id.tv_ul_speed, "↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, useBits)}")
+                    setTextViewText(R.id.tv_dl_speed, "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec, unitMode)}")
+                    setTextViewText(R.id.tv_ul_speed, "↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec, unitMode)}")
                     setTextViewText(
                         R.id.tv_speed_network_used,
                         if (speed.isConnected) {
@@ -169,7 +168,6 @@ object WidgetRefresher {
                     )
                     setTextViewText(R.id.tv_speed_topbar, topBarLabel)
 
-                    // Separate click regions
                     setOnClickPendingIntent(R.id.widget_speed_content, openNetworkIntent)
                     setOnClickPendingIntent(R.id.btn_speed_topbar, toggleTopBarIntent)
                     setOnClickPendingIntent(R.id.btn_speed_refresh, refreshSpeedIntent)
@@ -178,7 +176,7 @@ object WidgetRefresher {
             }
         }
 
-        // Update Widget 3: Connected Network Data Summary
+        // Update Widget 3: Connected Network Data Summary (dedicated to connected network usage)
         val dataIds = manager.getAppWidgetIds(ComponentName(context, NetworkDataWidgetProvider::class.java))
         if (dataIds.isNotEmpty()) {
             val refreshDataIntent = PendingIntent.getBroadcast(
@@ -186,14 +184,6 @@ object WidgetRefresher {
                 203,
                 Intent(context, NetworkDataWidgetProvider::class.java).apply {
                     action = NetworkDataWidgetProvider.ACTION_REFRESH
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val toggleTopBarIntent = PendingIntent.getBroadcast(
-                context,
-                205,
-                Intent(context, NetworkDataWidgetProvider::class.java).apply {
-                    action = ACTION_TOGGLE_TOP_BAR
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -210,22 +200,17 @@ object WidgetRefresher {
                 val views = RemoteViews(context.packageName, R.layout.widget_network_data).apply {
                     setInt(R.id.widget_data_bg, "setColorFilter", palette.widgetBgHex)
                     setInt(R.id.bg_data_refresh, "setColorFilter", palette.widgetCardHex)
-                    setInt(R.id.bg_data_topbar, "setColorFilter", topBarBgColor)
 
                     setTextColor(R.id.tv_data_network_name, palette.widgetSecondAccentHex)
                     setTextColor(R.id.tv_data_total, palette.widgetTextHex)
                     setTextColor(R.id.tv_data_breakdown, palette.widgetSubtextHex)
                     setTextColor(R.id.tv_data_refresh, palette.widgetAccentHex)
-                    setTextColor(R.id.tv_data_topbar, topBarTextColor)
 
                     setTextViewText(R.id.tv_data_network_name, "${speed.networkName}  •  ")
                     setTextViewText(R.id.tv_data_total, Formatters.formatBytes(connectedTotalBytes))
                     setTextViewText(R.id.tv_data_breakdown, todayBreakdown)
-                    setTextViewText(R.id.tv_data_topbar, topBarLabel)
 
-                    // Separate click regions
                     setOnClickPendingIntent(R.id.widget_data_content, openNetworkIntent)
-                    setOnClickPendingIntent(R.id.btn_data_topbar, toggleTopBarIntent)
                     setOnClickPendingIntent(R.id.btn_data_refresh, refreshDataIntent)
                 }
                 manager.updateAppWidget(id, views)

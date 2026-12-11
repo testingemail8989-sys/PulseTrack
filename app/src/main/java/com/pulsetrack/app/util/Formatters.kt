@@ -1,5 +1,6 @@
 package com.pulsetrack.app.util
 
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -34,29 +35,63 @@ object Formatters {
         }
     }
 
-    fun formatSpeed(bytesPerSec: Long, useBits: Boolean = false): String {
+    fun formatSpeed(bytesPerSec: Long, unitMode: SpeedUnitMode = SpeedUnitMode.KB_MB): String {
         val safe = bytesPerSec.coerceAtLeast(0L)
-        if (useBits) {
-            val bits = safe * 8L
-            return when {
-                bits < 1000L -> "$bits bps"
-                bits < 1_000_000L -> String.format(Locale.US, "%.0f Kbps", bits / 1000.0)
-                else -> String.format(Locale.US, "%.2f Mbps", bits / 1_000_000.0)
+        return when (unitMode) {
+            SpeedUnitMode.KB_MB -> {
+                if (safe < 1024L * 1024L) {
+                    val kb = safe / 1024.0
+                    when {
+                        safe == 0L -> "0 KB/s"
+                        kb < 10.0 -> String.format(Locale.US, "%.1f KB/s", kb)
+                        else -> "${kb.roundToInt()} KB/s"
+                    }
+                } else {
+                    val mb = safe / (1024.0 * 1024.0)
+                    String.format(Locale.US, "%.2f MB/s", mb)
+                }
             }
-        }
-        return when {
-            safe < 1024L -> "$safe B/s"
-            safe < 1024L * 1024L -> {
+
+            SpeedUnitMode.KB_ONLY -> {
                 val kb = safe / 1024.0
-                if (kb >= 100) "${kb.roundToInt()} KB/s" else String.format(Locale.US, "%.1f KB/s", kb)
+                if (kb < 10.0 && safe > 0L) {
+                    String.format(Locale.US, "%.1f KB/s", kb)
+                } else {
+                    "${kb.roundToInt()} KB/s"
+                }
             }
-            safe < 1024L * 1024L * 1024L -> {
+
+            SpeedUnitMode.MB_ONLY -> {
                 val mb = safe / (1024.0 * 1024.0)
                 String.format(Locale.US, "%.2f MB/s", mb)
             }
-            else -> {
-                val gb = safe / (1024.0 * 1024.0 * 1024.0)
-                String.format(Locale.US, "%.2f GB/s", gb)
+
+            SpeedUnitMode.KBPS_MBPS -> {
+                val bits = safe * 8L
+                if (bits < 1_000_000L) {
+                    "${(bits / 1000.0).roundToInt()} Kbps"
+                } else {
+                    String.format(Locale.US, "%.2f Mbps", bits / 1_000_000.0)
+                }
+            }
+
+            SpeedUnitMode.MBPS_ONLY -> {
+                val mbps = (safe * 8.0) / 1_000_000.0
+                String.format(Locale.US, "%.2f Mbps", mbps)
+            }
+
+            SpeedUnitMode.ALL_BYTES -> {
+                when {
+                    safe < 1024L -> "$safe B/s"
+                    safe < 1024L * 1024L -> {
+                        val kb = safe / 1024.0
+                        if (kb >= 100) "${kb.roundToInt()} KB/s" else String.format(Locale.US, "%.1f KB/s", kb)
+                    }
+                    else -> {
+                        val mb = safe / (1024.0 * 1024.0)
+                        String.format(Locale.US, "%.2f MB/s", mb)
+                    }
+                }
             }
         }
     }

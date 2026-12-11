@@ -11,12 +11,26 @@ import org.json.JSONObject
 
 enum class TopBarAlignment(val id: String, val label: String) {
     LEFT("left", "Left (Near Clock)"),
-    CENTER("center", "Center"),
+    CENTER("center", "Center (Around Camera)"),
     RIGHT("right", "Right (Near Battery & Signals)");
 
     companion object {
         fun fromId(id: String?): TopBarAlignment =
-            entries.firstOrNull { it.id == id } ?: RIGHT
+            entries.firstOrNull { it.id == id } ?: CENTER
+    }
+}
+
+enum class SpeedUnitMode(val id: String, val shortLabel: String) {
+    KB_MB("kb_mb", "KB/s & MB/s"),
+    KB_ONLY("kb_only", "Only KB/s"),
+    MB_ONLY("mb_only", "Only MB/s"),
+    KBPS_MBPS("kbps_mbps", "Kbps & Mbps"),
+    MBPS_ONLY("mbps_only", "Only Mbps"),
+    ALL_BYTES("all_bytes", "B/s, KB/s, MB/s");
+
+    companion object {
+        fun fromId(id: String?): SpeedUnitMode =
+            entries.firstOrNull { it.id == id } ?: KB_MB
     }
 }
 
@@ -33,15 +47,21 @@ class AppPreferences(context: Context) {
     val liveNotificationEnabled: StateFlow<Boolean> = _liveNotificationEnabled.asStateFlow()
 
     private val _topBarAlignment = MutableStateFlow(
-        TopBarAlignment.fromId(prefs.getString(KEY_TOP_BAR_ALIGN, TopBarAlignment.RIGHT.id))
+        TopBarAlignment.fromId(prefs.getString(KEY_TOP_BAR_ALIGN, TopBarAlignment.CENTER.id))
     )
     val topBarAlignment: StateFlow<TopBarAlignment> = _topBarAlignment.asStateFlow()
 
-    private val _topBarXOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_X_DP, 76))
+    private val _topBarXOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_X_DP, 0))
     val topBarXOffsetDp: StateFlow<Int> = _topBarXOffsetDp.asStateFlow()
 
     private val _topBarYOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_Y_DP, 4))
     val topBarYOffsetDp: StateFlow<Int> = _topBarYOffsetDp.asStateFlow()
+
+    private val _topBarCameraGapDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_GAP_DP, 48))
+    val topBarCameraGapDp: StateFlow<Int> = _topBarCameraGapDp.asStateFlow()
+
+    private val _topBarFixedWidth = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_FIXED_W, true))
+    val topBarFixedWidth: StateFlow<Boolean> = _topBarFixedWidth.asStateFlow()
 
     private val _topBarPillBg = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_PILL_BG, true))
     val topBarPillBg: StateFlow<Boolean> = _topBarPillBg.asStateFlow()
@@ -57,8 +77,10 @@ class AppPreferences(context: Context) {
     val idleMinMinutes: StateFlow<Int> = _idleMinMinutes.asStateFlow()
 
     // Network & Data section settings
-    private val _useBitsPerSec = MutableStateFlow(prefs.getBoolean(KEY_USE_BITS_PER_SEC, false))
-    val useBitsPerSec: StateFlow<Boolean> = _useBitsPerSec.asStateFlow()
+    private val _speedUnitMode = MutableStateFlow(
+        SpeedUnitMode.fromId(prefs.getString(KEY_SPEED_UNIT_MODE, SpeedUnitMode.KB_MB.id))
+    )
+    val speedUnitMode: StateFlow<SpeedUnitMode> = _speedUnitMode.asStateFlow()
 
     private val _networkHistory = MutableStateFlow(loadNetworkHistory())
     val networkHistory: StateFlow<List<NetworkHistoryItem>> = _networkHistory.asStateFlow()
@@ -86,7 +108,7 @@ class AppPreferences(context: Context) {
     }
 
     fun setTopBarXOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(0, 220)
+        val clamped = dp.coerceIn(-160, 220)
         prefs.edit().putInt(KEY_TOP_BAR_X_DP, clamped).apply()
         _topBarXOffsetDp.value = clamped
     }
@@ -95,6 +117,17 @@ class AppPreferences(context: Context) {
         val clamped = dp.coerceIn(-10, 48)
         prefs.edit().putInt(KEY_TOP_BAR_Y_DP, clamped).apply()
         _topBarYOffsetDp.value = clamped
+    }
+
+    fun setTopBarCameraGapDp(dp: Int) {
+        val clamped = dp.coerceIn(0, 160)
+        prefs.edit().putInt(KEY_TOP_BAR_GAP_DP, clamped).apply()
+        _topBarCameraGapDp.value = clamped
+    }
+
+    fun setTopBarFixedWidth(fixed: Boolean) {
+        prefs.edit().putBoolean(KEY_TOP_BAR_FIXED_W, fixed).apply()
+        _topBarFixedWidth.value = fixed
     }
 
     fun setTopBarPillBg(enabled: Boolean) {
@@ -119,9 +152,9 @@ class AppPreferences(context: Context) {
         _idleMinMinutes.value = clamped
     }
 
-    fun setUseBitsPerSec(useBits: Boolean) {
-        prefs.edit().putBoolean(KEY_USE_BITS_PER_SEC, useBits).apply()
-        _useBitsPerSec.value = useBits
+    fun setSpeedUnitMode(mode: SpeedUnitMode) {
+        prefs.edit().putString(KEY_SPEED_UNIT_MODE, mode.id).apply()
+        _speedUnitMode.value = mode
     }
 
     fun recordNetworkTraffic(
@@ -221,11 +254,13 @@ class AppPreferences(context: Context) {
         private const val KEY_TOP_BAR_ALIGN = "top_bar_align"
         private const val KEY_TOP_BAR_X_DP = "top_bar_x_dp"
         private const val KEY_TOP_BAR_Y_DP = "top_bar_y_dp"
+        private const val KEY_TOP_BAR_GAP_DP = "top_bar_gap_dp"
+        private const val KEY_TOP_BAR_FIXED_W = "top_bar_fixed_w"
         private const val KEY_TOP_BAR_PILL_BG = "top_bar_pill_bg"
         private const val KEY_TOP_BAR_TEXT_SP = "top_bar_text_sp"
         private const val KEY_EXCLUDE_LAUNCHERS = "exclude_launchers"
         private const val KEY_IDLE_MIN_MINUTES = "idle_min_minutes"
-        private const val KEY_USE_BITS_PER_SEC = "use_bits_per_sec"
+        private const val KEY_SPEED_UNIT_MODE = "speed_unit_mode"
         private const val KEY_NETWORK_HISTORY_JSON = "network_history_json"
         private const val KEY_WIDGET_ST_TOTAL = "widget_st_total"
         private const val KEY_WIDGET_ST_IDLE = "widget_st_idle"

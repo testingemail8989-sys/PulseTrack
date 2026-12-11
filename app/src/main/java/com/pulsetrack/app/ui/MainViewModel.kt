@@ -10,6 +10,7 @@ import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
 import com.pulsetrack.app.service.NetworkMonitorService
 import com.pulsetrack.app.ui.theme.ThemeMode
@@ -37,11 +38,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val topBarAlignment: StateFlow<TopBarAlignment> = preferences.topBarAlignment
     val topBarXOffsetDp: StateFlow<Int> = preferences.topBarXOffsetDp
     val topBarYOffsetDp: StateFlow<Int> = preferences.topBarYOffsetDp
+    val topBarCameraGapDp: StateFlow<Int> = preferences.topBarCameraGapDp
+    val topBarFixedWidth: StateFlow<Boolean> = preferences.topBarFixedWidth
     val topBarPillBg: StateFlow<Boolean> = preferences.topBarPillBg
     val topBarTextSizeSp: StateFlow<Int> = preferences.topBarTextSizeSp
     val excludeLaunchers: StateFlow<Boolean> = preferences.excludeLaunchers
     val idleMinMinutes: StateFlow<Int> = preferences.idleMinMinutes
-    val useBitsPerSec: StateFlow<Boolean> = preferences.useBitsPerSec
+    val speedUnitMode: StateFlow<SpeedUnitMode> = preferences.speedUnitMode
 
     val liveSpeed: StateFlow<LiveNetworkSpeed> = networkEngine.liveSpeed
 
@@ -172,6 +175,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTopBarAlignment(alignment: TopBarAlignment) {
         preferences.setTopBarAlignment(alignment)
+        if (alignment == TopBarAlignment.CENTER) {
+            preferences.setTopBarXOffsetDp(0)
+        } else if (preferences.topBarXOffsetDp.value < 0) {
+            preferences.setTopBarXOffsetDp(12)
+        }
         syncOverlayServiceIfActive()
     }
 
@@ -182,6 +190,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTopBarYOffsetDp(dp: Int) {
         preferences.setTopBarYOffsetDp(dp)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarCameraGapDp(dp: Int) {
+        preferences.setTopBarCameraGapDp(dp)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setTopBarFixedWidth(fixed: Boolean) {
+        preferences.setTopBarFixedWidth(fixed)
         syncOverlayServiceIfActive()
     }
 
@@ -196,9 +214,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetTopBarPosition() {
-        preferences.setTopBarAlignment(TopBarAlignment.RIGHT)
-        preferences.setTopBarXOffsetDp(76)
+        preferences.setTopBarAlignment(TopBarAlignment.CENTER)
+        preferences.setTopBarXOffsetDp(0)
         preferences.setTopBarYOffsetDp(4)
+        preferences.setTopBarCameraGapDp(48)
+        preferences.setTopBarFixedWidth(true)
         preferences.setTopBarPillBg(true)
         preferences.setTopBarTextSizeSp(10)
         syncOverlayServiceIfActive()
@@ -214,8 +234,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadScreenTime(_selectedDayOffset.value)
     }
 
-    fun setUseBitsPerSec(useBits: Boolean) {
-        preferences.setUseBitsPerSec(useBits)
+    fun setSpeedUnitMode(mode: SpeedUnitMode) {
+        preferences.setSpeedUnitMode(mode)
         WidgetRefresher.refreshNetworkWidgets(app)
         syncOverlayServiceIfActive()
     }

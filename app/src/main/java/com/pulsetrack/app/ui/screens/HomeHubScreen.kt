@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,11 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulsetrack.app.data.model.ActiveNetworkType
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.ui.components.SoftCard
 import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
@@ -52,7 +55,7 @@ fun HomeHubScreen(
     hasUsagePermission: Boolean,
     hasOverlayPermission: Boolean,
     liveNotificationEnabled: Boolean,
-    useBitsPerSec: Boolean,
+    speedUnitMode: SpeedUnitMode,
     screenTime: DailyScreenTimeSummary?,
     liveSpeed: LiveNetworkSpeed,
     dataUsage: DataUsageSummary,
@@ -78,21 +81,29 @@ fun HomeHubScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
                     Text(
                         text = "PulseTrack",
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "3 modules — tap any section to view & configure",
+                        text = "Tap any module to inspect & configure",
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 FilledTonalButton(
                     onClick = onOpenThemePicker,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Palette,
@@ -100,7 +111,11 @@ fun HomeHubScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(themeMode.displayName)
+                    Text(
+                        text = themeMode.displayName,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -286,7 +301,7 @@ fun HomeHubScreen(
                                         color = palette.textMuted
                                     )
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, useBitsPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.downloadBytesPerSec, speedUnitMode),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary,
                                         fontWeight = FontWeight.SemiBold
@@ -317,7 +332,7 @@ fun HomeHubScreen(
                                         color = palette.textMuted
                                     )
                                     Text(
-                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, useBitsPerSec),
+                                        text = Formatters.formatSpeed(liveSpeed.uploadBytesPerSec, speedUnitMode),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary,
                                         fontWeight = FontWeight.SemiBold

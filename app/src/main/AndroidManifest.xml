@@ -114,7 +114,6 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pulsetrack.app.ACTION_REFRESH_DATA_USAGE" />
-                <action android:name="com.pulsetrack.app.ACTION_TOGGLE_TOP_BAR" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
