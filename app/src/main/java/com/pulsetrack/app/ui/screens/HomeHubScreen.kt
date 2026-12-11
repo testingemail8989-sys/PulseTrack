@@ -28,7 +28,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
+import com.pulsetrack.app.ui.components.PulseSwitch
 import com.pulsetrack.app.ui.components.SoftCard
 import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
@@ -456,7 +456,7 @@ fun HomeHubScreen(
                                 color = palette.textSecondary
                             )
                         }
-                        Switch(
+                        PulseSwitch(
                             checked = liveNotificationEnabled,
                             onCheckedChange = onToggleLiveNotification
                         )

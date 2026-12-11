@@ -72,7 +72,7 @@ fun PulseTrackTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.divider
+            outline = palette.textMuted
         )
     } else {
         lightColorScheme(
@@ -86,7 +86,7 @@ fun PulseTrackTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.divider
+            outline = palette.textMuted
         )
     }
 

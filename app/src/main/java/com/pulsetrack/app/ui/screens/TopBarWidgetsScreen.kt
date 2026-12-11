@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,8 +44,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
+import com.pulsetrack.app.ui.components.PulseSwitch
 import com.pulsetrack.app.ui.components.SoftCard
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
 import com.pulsetrack.app.ui.theme.ThemeMode
@@ -270,7 +272,7 @@ fun TopBarWidgetsScreen(
                                 )
                             }
                         }
-                        Switch(
+                        PulseSwitch(
                             checked = liveNotificationEnabled,
                             onCheckedChange = onToggleLiveNotification
                         )
@@ -409,16 +411,19 @@ fun TopBarWidgetsScreen(
     }
 
     if (showSettings) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showSettings = false },
+            sheetState = settingsSheetState,
             containerColor = palette.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -447,7 +452,7 @@ fun TopBarWidgetsScreen(
                                 color = palette.textSecondary
                             )
                         }
-                        Switch(
+                        PulseSwitch(
                             checked = topBarFixedWidth,
                             onCheckedChange = onToggleFixedWidth
                         )
@@ -474,7 +479,7 @@ fun TopBarWidgetsScreen(
                                 color = palette.textSecondary
                             )
                         }
-                        Switch(
+                        PulseSwitch(
                             checked = topBarPillBg,
                             onCheckedChange = onTogglePillBg
                         )

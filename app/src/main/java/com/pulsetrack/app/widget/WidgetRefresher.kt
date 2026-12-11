@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import com.pulsetrack.app.MainActivity
 import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.R
@@ -117,7 +118,7 @@ object WidgetRefresher {
         val speedIds = manager.getAppWidgetIds(ComponentName(context, LiveSpeedWidgetProvider::class.java))
         if (speedIds.isNotEmpty()) {
             val topBarLabel = if (topBarOn) "Top: ON" else "Top: OFF"
-            val topBarBgColor = if (topBarOn) palette.widgetSecondAccentHex else palette.widgetCardHex
+            val topBarBgColor = if (topBarOn) palette.widgetSecondAccentHex else palette.idleBlock.toArgb()
             val topBarTextColor = if (topBarOn) palette.widgetBgHex else palette.widgetTextHex
 
             val refreshSpeedIntent = PendingIntent.getBroadcast(

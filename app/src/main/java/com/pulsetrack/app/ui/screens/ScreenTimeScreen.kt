@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,10 +38,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,7 @@ import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.TimelineBlock
 import com.pulsetrack.app.ui.components.AppIconImage
 import com.pulsetrack.app.ui.components.HourlyBarChart
+import com.pulsetrack.app.ui.components.PulseSwitch
 import com.pulsetrack.app.ui.components.SoftCard
 import com.pulsetrack.app.ui.components.UsageAccessBanner
 import com.pulsetrack.app.ui.theme.LocalPulsePalette
@@ -341,8 +343,10 @@ fun ScreenTimeScreen(
 
     inspectedApp?.let { app ->
         val sessions = summary?.appSessions?.get(app.packageName).orEmpty()
+        val appSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { inspectedApp = null },
+            sheetState = appSheetState,
             containerColor = palette.surface
         ) {
             AppSessionsSheet(
@@ -355,15 +359,19 @@ fun ScreenTimeScreen(
     }
 
     if (showSettings) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showSettings = false },
+            sheetState = settingsSheetState,
             containerColor = palette.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
@@ -392,7 +400,7 @@ fun ScreenTimeScreen(
                                 color = palette.textSecondary
                             )
                         }
-                        Switch(
+                        PulseSwitch(
                             checked = excludeLaunchers,
                             onCheckedChange = onToggleExcludeLaunchers
                         )
@@ -560,8 +568,9 @@ private fun AppSessionsSheet(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
+            .padding(bottom = 24.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

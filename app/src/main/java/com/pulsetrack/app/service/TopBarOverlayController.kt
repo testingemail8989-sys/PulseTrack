@@ -46,8 +46,11 @@ class TopBarOverlayController(
                 return@post
             }
 
+            val justAttached = containerView == null
             ensureAttached()
-            applyStyleAndPosition()
+            if (justAttached) {
+                applyStyleAndPosition()
+            }
 
             val unitMode = preferences.speedUnitMode.value
             if (speed.isConnected) {
@@ -68,14 +71,54 @@ class TopBarOverlayController(
                 hideInternal()
                 return@post
             }
+            // Re-attach so gravity/insets changes always apply cleanly at top edge on all OEMs
+            hideInternal()
+            val justAttached = containerView == null
             ensureAttached()
-            applyStyleAndPosition()
+            if (justAttached) {
+                applyStyleAndPosition()
+            }
             updateSpeed(lastSpeed)
         }
     }
 
     fun hide() {
         mainHandler.post { hideInternal() }
+    }
+
+    private fun buildLayoutParams(): WindowManager.LayoutParams {
+        val density = context.resources.displayMetrics.density
+        val alignment = preferences.topBarAlignment.value
+        val xPx = (preferences.topBarXOffsetDp.value * density).toInt()
+        val yPx = (preferences.topBarYOffsetDp.value * density).toInt()
+
+        @Suppress("DEPRECATION")
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = when (alignment) {
+                TopBarAlignment.LEFT -> Gravity.TOP or Gravity.START
+                TopBarAlignment.CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                TopBarAlignment.RIGHT -> Gravity.TOP or Gravity.END
+            }
+            x = if (alignment == TopBarAlignment.CENTER) xPx else xPx.coerceAtLeast(0)
+            y = yPx
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                fitInsetsSides = 0
+            }
+        }
     }
 
     private fun ensureAttached() {
@@ -93,22 +136,7 @@ class TopBarOverlayController(
             addView(ul)
         }
 
-        @Suppress("DEPRECATION")
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
+        val params = buildLayoutParams()
 
         runCatching {
             windowManager.addView(root, params)
