@@ -1,0 +1,206 @@
+package com.pulsetrack.app
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.pulsetrack.app.ui.MainViewModel
+import com.pulsetrack.app.ui.components.ThemePickerSheet
+import com.pulsetrack.app.ui.screens.HomeHubScreen
+import com.pulsetrack.app.ui.screens.NetworkDataScreen
+import com.pulsetrack.app.ui.screens.ScreenTimeScreen
+import com.pulsetrack.app.ui.theme.LocalPulsePalette
+import com.pulsetrack.app.ui.theme.PulseTrackTheme
+import com.pulsetrack.app.util.PermissionHelper
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val initialTarget = intent?.getStringExtra(EXTRA_START_DESTINATION)
+
+        setContent {
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val hasUsagePermission by viewModel.hasUsagePermission.collectAsStateWithLifecycle()
+            val hasWifiNamePermission by viewModel.hasWifiNamePermission.collectAsStateWithLifecycle()
+            val selectedDayOffset by viewModel.selectedDayOffset.collectAsStateWithLifecycle()
+            val screenTime by viewModel.screenTime.collectAsStateWithLifecycle()
+            val isLoadingScreenTime by viewModel.isLoadingScreenTime.collectAsStateWithLifecycle()
+            val liveSpeed by viewModel.liveSpeed.collectAsStateWithLifecycle()
+            val speedHistory by viewModel.speedHistory.collectAsStateWithLifecycle()
+            val dataUsage by viewModel.dataUsage.collectAsStateWithLifecycle()
+            val liveNotificationEnabled by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
+
+            var showThemePicker by remember { mutableStateOf(false) }
+            val navController = rememberNavController()
+            val snackbarHostState = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+
+            val wifiPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                viewModel.refreshPermissions()
+            }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) {
+                viewModel.setLiveNotification(true)
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        viewModel.refreshAll()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(initialTarget) {
+                when (initialTarget) {
+                    ROUTE_SCREEN_TIME -> navController.navigate(ROUTE_SCREEN_TIME)
+                    ROUTE_NETWORK_DATA -> navController.navigate(ROUTE_NETWORK_DATA)
+                }
+            }
+
+            PulseTrackTheme(themeMode = themeMode) {
+                val palette = LocalPulsePalette.current
+                Scaffold(
+                    containerColor = palette.background,
+                    snackbarHost = { SnackbarHost(snackbarHostState) }
+                ) { innerPadding ->
+                    Box(modifier = Modifier.padding(innerPadding)) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = ROUTE_HOME
+                        ) {
+                            composable(ROUTE_HOME) {
+                                HomeHubScreen(
+                                    themeMode = themeMode,
+                                    hasUsagePermission = hasUsagePermission,
+                                    screenTime = screenTime,
+                                    liveSpeed = liveSpeed,
+                                    dataUsage = dataUsage,
+                                    onGrantUsagePermission = {
+                                        PermissionHelper.openUsageAccessSettings(this@MainActivity)
+                                    },
+                                    onOpenThemePicker = { showThemePicker = true },
+                                    onOpenScreenTime = { navController.navigate(ROUTE_SCREEN_TIME) },
+                                    onOpenNetworkData = { navController.navigate(ROUTE_NETWORK_DATA) },
+                                    onWidgetPinnedFeedback = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    }
+                                )
+                            }
+
+                            composable(ROUTE_SCREEN_TIME) {
+                                ScreenTimeScreen(
+                                    summary = screenTime,
+                                    selectedDayOffset = selectedDayOffset,
+                                    isLoading = isLoadingScreenTime,
+                                    hasUsagePermission = hasUsagePermission,
+                                    onSelectDay = viewModel::selectDay,
+                                    onRefresh = { viewModel.loadScreenTime() },
+                                    onGrantPermission = {
+                                        PermissionHelper.openUsageAccessSettings(this@MainActivity)
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                    appIconProvider = viewModel::getAppIcon
+                                )
+                            }
+
+                            composable(ROUTE_NETWORK_DATA) {
+                                NetworkDataScreen(
+                                    liveSpeed = liveSpeed,
+                                    speedHistory = speedHistory,
+                                    dataUsage = dataUsage,
+                                    hasUsagePermission = hasUsagePermission,
+                                    hasWifiNamePermission = hasWifiNamePermission,
+                                    liveNotificationEnabled = liveNotificationEnabled,
+                                    onToggleLiveNotification = { enabled ->
+                                        if (enabled &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !PermissionHelper.hasNotificationPermission(this@MainActivity)
+                                        ) {
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        } else {
+                                            viewModel.setLiveNotification(enabled)
+                                        }
+                                    },
+                                    onRequestWifiNamePermission = {
+                                        val perms = buildList {
+                                            add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                                            }
+                                        }.toTypedArray()
+                                        wifiPermissionLauncher.launch(perms)
+                                    },
+                                    onGrantUsagePermission = {
+                                        PermissionHelper.openUsageAccessSettings(this@MainActivity)
+                                    },
+                                    onClearNetworkHistory = viewModel::clearNetworkHistory,
+                                    onBack = { navController.popBackStack() },
+                                    appIconProvider = viewModel::getAppIcon
+                                )
+                            }
+                        }
+                    }
+
+                    if (showThemePicker) {
+                        ThemePickerSheet(
+                            currentMode = themeMode,
+                            onSelectMode = {
+                                viewModel.setThemeMode(it)
+                                showThemePicker = false
+                            },
+                            onDismiss = { showThemePicker = false }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ROUTE_HOME = "home"
+        const val ROUTE_SCREEN_TIME = "screen_time"
+        const val ROUTE_NETWORK_DATA = "network_data"
+        const val EXTRA_START_DESTINATION = "start_destination"
+    }
+}
