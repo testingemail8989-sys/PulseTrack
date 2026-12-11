@@ -1,6 +1,6 @@
 package com.pulsetrack.app.ui.screens
 
-import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +69,7 @@ fun NetworkDataScreen(
     onGrantUsagePermission: () -> Unit,
     onClearNetworkHistory: () -> Unit,
     onBack: () -> Unit,
-    appIconProvider: (String) -> Drawable?
+    appIconProvider: (String) -> ImageBitmap?
 ) {
     val palette = LocalPulsePalette.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Per-Network, 1 = Per-App
@@ -517,7 +517,7 @@ private fun NetworkHistoryRow(item: NetworkHistoryItem) {
 @Composable
 private fun AppDataRow(
     item: AppDataUsageItem,
-    icon: Drawable?
+    icon: ImageBitmap?
 ) {
     val palette = LocalPulsePalette.current
     SoftCard(modifier = Modifier.fillMaxWidth()) {
@@ -525,7 +525,7 @@ private fun AppDataRow(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIconImage(drawable = icon, contentDescription = item.appName, size = 38.dp)
+            AppIconImage(bitmap = icon, contentDescription = item.appName, size = 38.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

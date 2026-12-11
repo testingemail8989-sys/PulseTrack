@@ -70,6 +70,7 @@ class DataUsageEngine(
         val monthMobile = queryDeviceTotals(nsm, ConnectivityManager.TYPE_MOBILE, thirtyDaysAgo, nowMs)
 
         val perApp = queryPerAppToday(nsm, todayStart, nowMs)
+        perApp.forEach { usageTimeEngine.resolveAppIconBitmap(it.packageName) }
 
         // If no local delta history was accumulated yet for this network, fall back to today's OS total for that transport
         val effectiveNetworkRx = activeNetworkHistory?.rxBytes

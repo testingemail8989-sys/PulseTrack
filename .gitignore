@@ -11,3 +11,4 @@
 *.keystore
 !debug.keystore
 app/build/
+dist-apks/

@@ -5,8 +5,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.TimelineBlock
 import com.pulsetrack.app.util.Formatters
@@ -17,8 +19,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 class UsageTimeEngine(private val context: Context) {
 
+    private class CachedIcon(val bitmap: ImageBitmap?)
+
     private val appNameCache = ConcurrentHashMap<String, String>()
-    private val appIconCache = ConcurrentHashMap<String, Drawable?>()
+    private val appIconCache = ConcurrentHashMap<String, CachedIcon>()
 
     private val ignoredPackages: Set<String> by lazy {
         val pm = context.packageManager
@@ -41,20 +45,7 @@ class UsageTimeEngine(private val context: Context) {
         val (dayStartMs, dayEndMs) = Formatters.dayBounds(dayOffset)
 
         if (!hasPermission) {
-            return@withContext DailyScreenTimeSummary(
-                dayOffset = dayOffset,
-                dayStartMs = dayStartMs,
-                dayEndMs = dayEndMs,
-                totalScreenTimeMs = 0L,
-                totalIdleMs = 0L,
-                longestIdleBlock = null,
-                unlockCount = 0,
-                apps = emptyList(),
-                appSessions = emptyMap(),
-                timelineBlocks = emptyList(),
-                hourlyBuckets = emptyList(),
-                hasUsagePermission = false
-            )
+            return@withContext emptySummary(dayOffset, dayStartMs, dayEndMs, hasPermission = false)
         }
 
         val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
@@ -74,7 +65,9 @@ class UsageTimeEngine(private val context: Context) {
             ignoredPackages = ignoredPackages
         )
 
-        // Check overnight idle streak extending across midnight into this day's first active block
+        // Preload app icons on background IO thread so scrolling the list never hits PackageManager on UI thread
+        result.apps.forEach { resolveAppIconBitmap(it.packageName) }
+
         val overnightIdle = computeOvernightIdleBlock(
             rawEvents = rawEvents,
             dayStartMs = dayStartMs,
@@ -136,7 +129,7 @@ class UsageTimeEngine(private val context: Context) {
         startMs: Long,
         endMs: Long
     ): List<RawUsageEvent> {
-        val usageEvents = manager.queryEvents(startMs, endMs) ?: return emptyList()
+        val usageEvents = runCatching { manager.queryEvents(startMs, endMs) }.getOrNull() ?: return emptyList()
         val list = mutableListOf<RawUsageEvent>()
         val event = UsageEvents.Event()
         while (usageEvents.hasNextEvent()) {
@@ -181,14 +174,19 @@ class UsageTimeEngine(private val context: Context) {
         }
     }
 
-    fun resolveAppIcon(packageName: String): Drawable? {
+    fun resolveAppIconBitmap(packageName: String): ImageBitmap? {
         if (packageName.isBlank()) return null
-        if (appIconCache.containsKey(packageName)) return appIconCache[packageName]
-        val icon = runCatching {
-            context.packageManager.getApplicationIcon(packageName)
+        val cached = appIconCache[packageName]
+        if (cached != null) return cached.bitmap
+
+        val bitmap = runCatching {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            drawable.toBitmap(width = 96, height = 96).asImageBitmap()
         }.getOrNull()
-        appIconCache[packageName] = icon
-        return icon
+
+        // ConcurrentHashMap cannot hold null values, so wrap nullable bitmap in CachedIcon
+        appIconCache.putIfAbsent(packageName, CachedIcon(bitmap))
+        return bitmap
     }
 
     private fun emptySummary(

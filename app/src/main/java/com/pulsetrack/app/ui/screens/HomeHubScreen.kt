@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
@@ -33,6 +34,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -58,10 +60,12 @@ import com.pulsetrack.app.widget.ScreenTimeWidgetProvider
 fun HomeHubScreen(
     themeMode: ThemeMode,
     hasUsagePermission: Boolean,
+    liveNotificationEnabled: Boolean,
     screenTime: DailyScreenTimeSummary?,
     liveSpeed: LiveNetworkSpeed,
     dataUsage: DataUsageSummary,
     onGrantUsagePermission: () -> Unit,
+    onToggleLiveNotification: (Boolean) -> Unit,
     onOpenThemePicker: () -> Unit,
     onOpenScreenTime: () -> Unit,
     onOpenNetworkData: () -> Unit,
@@ -359,6 +363,56 @@ fun HomeHubScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+            }
+        }
+
+        // Top Notification Bar Speed Meter Quick Toggle
+        item {
+            SoftCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.networkAccentSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = palette.networkAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Top Bar Live Speed",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Show ↓/↑ speed in status bar & notification",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = liveNotificationEnabled,
+                        onCheckedChange = onToggleLiveNotification
+                    )
                 }
             }
         }

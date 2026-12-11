@@ -1,7 +1,7 @@
 package com.pulsetrack.app.ui
 
 import android.app.Application
-import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulsetrack.app.PulseTrackApp
@@ -151,7 +151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun getAppIcon(packageName: String): Drawable? = usageEngine.resolveAppIcon(packageName)
+    fun getAppIcon(packageName: String): ImageBitmap? = usageEngine.resolveAppIconBitmap(packageName)
 
     override fun onCleared() {
         super.onCleared()

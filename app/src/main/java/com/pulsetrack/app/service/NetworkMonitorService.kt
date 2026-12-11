@@ -9,12 +9,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.pulsetrack.app.MainActivity
 import com.pulsetrack.app.PulseTrackApp
-import com.pulsetrack.app.R
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.util.Formatters
@@ -27,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class NetworkMonitorService : Service() {
 
@@ -34,6 +42,20 @@ class NetworkMonitorService : Service() {
     private var collectorJob: Job? = null
     private var summaryJob: Job? = null
     private var latestDataSummary: DataUsageSummary? = null
+
+    private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = 30f
+    }
+
+    private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = 18f
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -53,7 +75,16 @@ class NetworkMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(LiveNetworkSpeed()))
+        val initialNotification = buildNotification(LiveNetworkSpeed(), null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                initialNotification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, initialNotification)
+        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -90,7 +121,7 @@ class NetworkMonitorService : Service() {
                 )
                 if (app.preferences.liveNotificationEnabled.value) {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    nm.notify(NOTIFICATION_ID, buildNotification(speed))
+                    nm.notify(NOTIFICATION_ID, buildNotification(speed, latestDataSummary))
                 }
             }
         }
@@ -112,16 +143,21 @@ class NetworkMonitorService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Live Network Speed & Widgets",
-            NotificationManager.IMPORTANCE_MIN
+            "Live Network Speed Bar",
+            NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps real-time speed and connected network widgets updated while screen is on"
+            description = "Shows live upload/download speed in the status bar and notification shade"
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
         }
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(speed: LiveNetworkSpeed): Notification {
+    private fun buildNotification(
+        speed: LiveNetworkSpeed,
+        summary: DataUsageSummary?
+    ): Notification {
         val openApp = PendingIntent.getActivity(
             this,
             301,
@@ -131,26 +167,71 @@ class NetworkMonitorService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val contentText = if (speed.isConnected) {
-            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec)}  •  ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec)}"
+        val app = applicationContext as PulseTrackApp
+        val networkUsedBytes = summary?.connectedNetworkTotalBytes
+            ?: app.preferences.getNetworkTotal(speed.networkKey)?.totalBytes
+            ?: app.networkMonitorEngine.connectedSessionBytes.value
+
+        val title = if (speed.isConnected) {
+            "↓ ${Formatters.formatSpeed(speed.downloadBytesPerSec)}   •   ↑ ${Formatters.formatSpeed(speed.uploadBytesPerSec)}"
         } else {
-            "Waiting for active network connection"
+            "PulseTrack • Offline"
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_pulse)
-            .setContentTitle("PulseTrack • ${speed.networkName}")
+        val contentText = if (speed.isConnected) {
+            "${speed.networkName} • Used: ${Formatters.formatBytes(networkUsedBytes)}"
+        } else {
+            "Waiting for Wi-Fi or Mobile Data"
+        }
+
+        val totalSpeed = (speed.downloadBytesPerSec + speed.uploadBytesPerSec).coerceAtLeast(0L)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
             .setContentText(contentText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp)
-            .build()
+
+        if (app.preferences.liveNotificationEnabled.value) {
+            builder.setSmallIcon(IconCompat.createWithBitmap(createSpeedStatusBitmap(totalSpeed)))
+        } else {
+            builder.setSmallIcon(com.pulsetrack.app.R.drawable.ic_stat_pulse)
+        }
+
+        return builder.build()
+    }
+
+    private fun createSpeedStatusBitmap(bytesPerSec: Long): Bitmap {
+        val (valueStr, unitStr) = when {
+            bytesPerSec < 1024L -> "$bytesPerSec" to "B/s"
+            bytesPerSec < 1024L * 1024L -> {
+                val kb = bytesPerSec / 1024.0
+                val text = if (kb >= 100) "${kb.toInt()}" else String.format(Locale.US, "%.0f", kb)
+                text to "KB/s"
+            }
+            bytesPerSec < 1024L * 1024L * 1024L -> {
+                val mb = bytesPerSec / (1024.0 * 1024.0)
+                val text = if (mb >= 10) String.format(Locale.US, "%.0f", mb) else String.format(Locale.US, "%.1f", mb)
+                text to "MB/s"
+            }
+            else -> String.format(Locale.US, "%.1f", bytesPerSec / (1024.0 * 1024.0 * 1024.0)) to "GB/s"
+        }
+
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        numberPaint.textSize = if (valueStr.length >= 4) 25f else 31f
+        canvas.drawText(valueStr, 32f, 34f, numberPaint)
+        canvas.drawText(unitStr, 32f, 56f, unitPaint)
+        return bitmap
     }
 
     companion object {
-        private const val CHANNEL_ID = "pulsetrack_live_network"
+        private const val CHANNEL_ID = "pulsetrack_live_speed_bar"
         private const val NOTIFICATION_ID = 4102
     }
 }

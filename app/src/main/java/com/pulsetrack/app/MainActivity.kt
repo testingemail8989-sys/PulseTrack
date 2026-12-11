@@ -111,11 +111,24 @@ class MainActivity : ComponentActivity() {
                                 HomeHubScreen(
                                     themeMode = themeMode,
                                     hasUsagePermission = hasUsagePermission,
+                                    liveNotificationEnabled = liveNotificationEnabled,
                                     screenTime = screenTime,
                                     liveSpeed = liveSpeed,
                                     dataUsage = dataUsage,
                                     onGrantUsagePermission = {
                                         PermissionHelper.openUsageAccessSettings(this@MainActivity)
+                                    },
+                                    onToggleLiveNotification = { enabled ->
+                                        if (enabled &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !PermissionHelper.hasNotificationPermission(this@MainActivity)
+                                        ) {
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        } else {
+                                            viewModel.setLiveNotification(enabled)
+                                        }
                                     },
                                     onOpenThemePicker = { showThemePicker = true },
                                     onOpenScreenTime = { navController.navigate(ROUTE_SCREEN_TIME) },

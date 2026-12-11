@@ -1,6 +1,8 @@
 package com.pulsetrack.app.ui.screens
 
-import android.graphics.drawable.Drawable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +71,7 @@ fun ScreenTimeScreen(
     onRefresh: () -> Unit,
     onGrantPermission: () -> Unit,
     onBack: () -> Unit,
-    appIconProvider: (String) -> Drawable?
+    appIconProvider: (String) -> ImageBitmap?
 ) {
     val palette = LocalPulsePalette.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = By App, 1 = Daily Timeline
@@ -307,7 +309,10 @@ fun ScreenTimeScreen(
                         EmptyStateCard("No timeline events recorded for this day.")
                     }
                 } else {
-                    items(data.timelineBlocks) { block ->
+                    items(
+                        items = data.timelineBlocks,
+                        key = { block -> "${block.startMs}_${block.endMs}_${block.isActive}" }
+                    ) { block ->
                         TimelineBlockRow(block = block)
                     }
                 }
@@ -333,7 +338,7 @@ fun ScreenTimeScreen(
 @Composable
 private fun AppUsageRow(
     item: AppUsageItem,
-    icon: Drawable?,
+    icon: ImageBitmap?,
     onClick: () -> Unit
 ) {
     val palette = LocalPulsePalette.current
@@ -345,7 +350,7 @@ private fun AppUsageRow(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIconImage(drawable = icon, contentDescription = item.appName, size = 42.dp)
+            AppIconImage(bitmap = icon, contentDescription = item.appName, size = 42.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -442,18 +447,19 @@ private fun TimelineBlockRow(block: TimelineBlock) {
 @Composable
 private fun AppSessionsSheet(
     app: AppUsageItem,
-    icon: Drawable?,
+    icon: ImageBitmap?,
     sessions: List<AppSessionDetail>
 ) {
     val palette = LocalPulsePalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIconImage(drawable = icon, contentDescription = app.appName, size = 44.dp)
+            AppIconImage(bitmap = icon, contentDescription = app.appName, size = 44.dp)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(app.appName, style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
