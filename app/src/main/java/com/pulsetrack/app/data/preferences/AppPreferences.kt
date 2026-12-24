@@ -243,10 +243,16 @@ class AppPreferences(context: Context) {
     }
 
     fun getWidgetScreenTimeSnapshot(): Triple<String, String, String> {
+        val rawApps = prefs.getString(KEY_WIDGET_ST_APPS, "Tap to inspect apps") ?: "Tap to inspect apps"
+        val cleanApps = if (rawApps.contains("Unknown", ignoreCase = true)) {
+            "Tap refresh to reload apps"
+        } else {
+            rawApps
+        }
         return Triple(
             prefs.getString(KEY_WIDGET_ST_TOTAL, "0m") ?: "0m",
             prefs.getString(KEY_WIDGET_ST_IDLE, "No data yet") ?: "No data yet",
-            prefs.getString(KEY_WIDGET_ST_APPS, "Tap to grant Usage Access") ?: "Tap to grant Usage Access"
+            cleanApps
         )
     }
 

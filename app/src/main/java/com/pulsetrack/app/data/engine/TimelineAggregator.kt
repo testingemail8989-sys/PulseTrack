@@ -74,6 +74,7 @@ object TimelineAggregator {
                 }
 
                 EVENT_FOREGROUND -> {
+                    if (ev.packageName.isBlank()) continue
                     if (ev.packageName in ignoredPackages) {
                         // Close previous session if a launcher/ignored package took foreground
                         if (currentPkg != null && currentStart != null) {
@@ -95,6 +96,7 @@ object TimelineAggregator {
                 }
 
                 EVENT_BACKGROUND, EVENT_ACTIVITY_STOPPED -> {
+                    if (ev.packageName.isBlank()) continue
                     if (currentPkg == ev.packageName && currentStart != null) {
                         closeSession(currentPkg, currentStart, ev.timestampMs, dayStartMs, dayEndMs, rawSessions)
                         currentPkg = null

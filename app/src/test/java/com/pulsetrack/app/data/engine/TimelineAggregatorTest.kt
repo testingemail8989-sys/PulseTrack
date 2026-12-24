@@ -77,4 +77,29 @@ class TimelineAggregatorTest {
         assertEquals(1, result.apps.size)
         assertEquals(15 * minMs, result.apps.first().totalDurationMs)
     }
+
+    @Test
+    fun `ignores blank package foreground events so Unknown app never appears`() {
+        val dayStart = 1_700_000_000_000L
+        val minMs = 60_000L
+        val dayEnd = dayStart + 12 * 3_600_000L
+
+        val events = listOf(
+            RawUsageEvent("", TimelineAggregator.EVENT_FOREGROUND, dayStart + 5 * minMs),
+            RawUsageEvent("com.whatsapp", TimelineAggregator.EVENT_FOREGROUND, dayStart + 10 * minMs),
+            RawUsageEvent("com.whatsapp", TimelineAggregator.EVENT_BACKGROUND, dayStart + 25 * minMs),
+            RawUsageEvent(" ", TimelineAggregator.EVENT_FOREGROUND, dayStart + 30 * minMs)
+        )
+
+        val result = TimelineAggregator.aggregate(
+            events = events,
+            dayStartMs = dayStart,
+            dayEndMs = dayEnd,
+            appNameResolver = { pkg -> if (pkg.isBlank()) "Unknown" else "WhatsApp" }
+        )
+
+        assertEquals(1, result.apps.size)
+        assertEquals("com.whatsapp", result.apps.first().packageName)
+        assertEquals(15 * minMs, result.totalActiveMs)
+    }
 }

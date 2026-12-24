@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import com.pulsetrack.app.data.model.AppUsageItem
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.TimelineBlock
 import com.pulsetrack.app.util.Formatters
@@ -36,6 +37,7 @@ class UsageTimeEngine(private val context: Context) {
 
         buildSet {
             add("com.android.systemui")
+            add("android")
             addAll(launchers)
         }
     }
@@ -61,7 +63,7 @@ class UsageTimeEngine(private val context: Context) {
         val lookbackStart = dayStartMs - 12L * 3_600_000L
         val rawEvents = queryRawEvents(usageStatsManager, lookbackStart, dayEndMs)
 
-        val activeIgnored = if (excludeLaunchers) ignoredPackages else setOf("com.android.systemui")
+        val activeIgnored = if (excludeLaunchers) ignoredPackages else setOf("com.android.systemui", "android")
 
         val result = TimelineAggregator.aggregate(
             events = rawEvents,
@@ -72,8 +74,24 @@ class UsageTimeEngine(private val context: Context) {
             minIdleBlockMs = minIdleMinutes.coerceAtLeast(1) * 60_000L
         )
 
+        val finalApps: List<AppUsageItem>
+        val finalTotalActiveMs: Long
+        val finalTotalIdleMs: Long
+
+        if (result.apps.isNotEmpty()) {
+            finalApps = result.apps
+            finalTotalActiveMs = result.totalActiveMs
+            finalTotalIdleMs = result.totalIdleMs
+        } else {
+            // Fallback to aggregated UsageStats if raw UsageEvents buffer missed app foreground events
+            finalApps = queryAggregatedAppsFallback(usageStatsManager, dayStartMs, dayEndMs, activeIgnored)
+            finalTotalActiveMs = finalApps.sumOf { it.totalDurationMs }
+            val windowTotalMs = (dayEndMs - dayStartMs).coerceAtLeast(0L)
+            finalTotalIdleMs = (windowTotalMs - finalTotalActiveMs).coerceAtLeast(0L)
+        }
+
         // Preload app icons on background IO thread so scrolling the list never hits PackageManager on UI thread
-        result.apps.forEach { resolveAppIconBitmap(it.packageName) }
+        finalApps.forEach { resolveAppIconBitmap(it.packageName) }
 
         val overnightIdle = computeOvernightIdleBlock(
             rawEvents = rawEvents,
@@ -89,16 +107,55 @@ class UsageTimeEngine(private val context: Context) {
             dayOffset = dayOffset,
             dayStartMs = dayStartMs,
             dayEndMs = dayEndMs,
-            totalScreenTimeMs = result.totalActiveMs,
-            totalIdleMs = result.totalIdleMs,
+            totalScreenTimeMs = finalTotalActiveMs,
+            totalIdleMs = finalTotalIdleMs,
             longestIdleBlock = effectiveLongestIdle,
             unlockCount = result.unlockCount,
-            apps = result.apps,
+            apps = finalApps,
             appSessions = result.rawSessions.groupBy { it.packageName },
             timelineBlocks = result.timelineBlocks,
             hourlyBuckets = result.hourlyBuckets,
             hasUsagePermission = true
         )
+    }
+
+    private fun queryAggregatedAppsFallback(
+        manager: UsageStatsManager,
+        dayStartMs: Long,
+        dayEndMs: Long,
+        ignored: Set<String>
+    ): List<AppUsageItem> {
+        val stats = runCatching {
+            manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, dayStartMs, dayEndMs)
+        }.getOrNull().orEmpty()
+
+        val durationByPkg = mutableMapOf<String, Long>()
+        val lastUsedByPkg = mutableMapOf<String, Long>()
+
+        for (item in stats) {
+            val pkg = item.packageName
+            if (pkg.isNullOrBlank() || pkg in ignored) continue
+            val fgMs = item.totalTimeInForeground
+            if (fgMs < 1_000L) continue
+            durationByPkg[pkg] = (durationByPkg[pkg] ?: 0L) + fgMs
+            lastUsedByPkg[pkg] = maxOf(lastUsedByPkg[pkg] ?: 0L, item.lastTimeUsed)
+        }
+
+        val totalMs = durationByPkg.values.sum()
+        if (totalMs <= 0L) return emptyList()
+
+        return durationByPkg.entries
+            .sortedByDescending { it.value }
+            .map { (pkg, dur) ->
+                AppUsageItem(
+                    packageName = pkg,
+                    appName = resolveAppName(pkg),
+                    totalDurationMs = dur,
+                    sessionCount = 1,
+                    lastUsedMs = lastUsedByPkg[pkg] ?: dayEndMs,
+                    percentage = (dur.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                )
+            }
     }
 
     private fun computeOvernightIdleBlock(
@@ -141,6 +198,7 @@ class UsageTimeEngine(private val context: Context) {
         val event = UsageEvents.Event()
         while (usageEvents.hasNextEvent()) {
             usageEvents.getNextEvent(event)
+            val pkg = event.packageName?.trim().orEmpty()
             val mappedType = when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> TimelineAggregator.EVENT_FOREGROUND
                 UsageEvents.Event.ACTIVITY_PAUSED -> TimelineAggregator.EVENT_BACKGROUND
@@ -150,21 +208,27 @@ class UsageTimeEngine(private val context: Context) {
                 UsageEvents.Event.KEYGUARD_HIDDEN -> TimelineAggregator.EVENT_KEYGUARD_HIDDEN
                 else -> -1
             }
-            if (mappedType != -1) {
-                list.add(
-                    RawUsageEvent(
-                        packageName = event.packageName ?: "",
-                        eventType = mappedType,
-                        timestampMs = event.timeStamp
-                    )
+            if (mappedType == -1) continue
+
+            // Ignore app lifecycle events without a valid package name so "Unknown" sessions are never created
+            val isAppEvent = mappedType == TimelineAggregator.EVENT_FOREGROUND ||
+                mappedType == TimelineAggregator.EVENT_BACKGROUND ||
+                mappedType == TimelineAggregator.EVENT_ACTIVITY_STOPPED
+            if (isAppEvent && (pkg.isBlank() || pkg == "android")) continue
+
+            list.add(
+                RawUsageEvent(
+                    packageName = pkg,
+                    eventType = mappedType,
+                    timestampMs = event.timeStamp
                 )
-            }
+            )
         }
         return list
     }
 
     fun resolveAppName(packageName: String): String {
-        if (packageName.isBlank()) return "Unknown"
+        if (packageName.isBlank()) return "App"
         return appNameCache.getOrPut(packageName) {
             runCatching {
                 val pm = context.packageManager
@@ -174,7 +238,7 @@ class UsageTimeEngine(private val context: Context) {
                     @Suppress("DEPRECATION")
                     pm.getApplicationInfo(packageName, 0)
                 }
-                pm.getApplicationLabel(appInfo).toString()
+                pm.getApplicationLabel(appInfo).toString().ifBlank { packageName }
             }.getOrElse {
                 packageName.substringAfterLast('.').replaceFirstChar { c -> c.uppercase() }
             }
