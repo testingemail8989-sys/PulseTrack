@@ -9,25 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
-enum class CapsuleVerticalZone(val id: String, val label: String) {
-    TOP("top", "Top"),
-    MIDDLE("middle", "Middle"),
-    BOTTOM("bottom", "Bottom");
+enum class TopBarIconStyle(val id: String, val label: String) {
+    BOTH_STACKED("both", "↓ & ↑ Both"),
+    TOTAL_SPEED("total", "Total Speed"),
+    DOWNLOAD_ONLY("download", "Download Only");
 
     companion object {
-        fun fromId(id: String?): CapsuleVerticalZone =
-            entries.firstOrNull { it.id == id } ?: TOP
-    }
-}
-
-enum class TopBarAlignment(val id: String, val label: String) {
-    LEFT("left", "Left"),
-    CENTER("center", "Center"),
-    RIGHT("right", "Right");
-
-    companion object {
-        fun fromId(id: String?): TopBarAlignment =
-            entries.firstOrNull { it.id == id } ?: CENTER
+        fun fromId(id: String?): TopBarIconStyle =
+            entries.firstOrNull { it.id == id } ?: BOTH_STACKED
     }
 }
 
@@ -62,30 +51,10 @@ class AppPreferences(context: Context) {
     )
     val stickyNotification: StateFlow<Boolean> = _stickyNotification.asStateFlow()
 
-    private val _capsuleVerticalZone = MutableStateFlow(
-        CapsuleVerticalZone.fromId(prefs.getString(KEY_CAPSULE_VERTICAL_ZONE, CapsuleVerticalZone.TOP.id))
+    private val _topBarIconStyle = MutableStateFlow(
+        TopBarIconStyle.fromId(prefs.getString(KEY_TOP_BAR_ICON_STYLE, TopBarIconStyle.BOTH_STACKED.id))
     )
-    val capsuleVerticalZone: StateFlow<CapsuleVerticalZone> = _capsuleVerticalZone.asStateFlow()
-
-    private val _topBarAlignment = MutableStateFlow(
-        TopBarAlignment.fromId(prefs.getString(KEY_TOP_BAR_ALIGN, TopBarAlignment.CENTER.id))
-    )
-    val topBarAlignment: StateFlow<TopBarAlignment> = _topBarAlignment.asStateFlow()
-
-    private val _topBarXOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_X_DP, 0))
-    val topBarXOffsetDp: StateFlow<Int> = _topBarXOffsetDp.asStateFlow()
-
-    private val _topBarYOffsetDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_Y_DP, 0))
-    val topBarYOffsetDp: StateFlow<Int> = _topBarYOffsetDp.asStateFlow()
-
-    private val _topBarCameraGapDp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_GAP_DP, 52))
-    val topBarCameraGapDp: StateFlow<Int> = _topBarCameraGapDp.asStateFlow()
-
-    private val _topBarFixedWidth = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_FIXED_W, true))
-    val topBarFixedWidth: StateFlow<Boolean> = _topBarFixedWidth.asStateFlow()
-
-    private val _topBarPillBg = MutableStateFlow(prefs.getBoolean(KEY_TOP_BAR_PILL_BG, true))
-    val topBarPillBg: StateFlow<Boolean> = _topBarPillBg.asStateFlow()
+    val topBarIconStyle: StateFlow<TopBarIconStyle> = _topBarIconStyle.asStateFlow()
 
     private val _topBarTextSizeSp = MutableStateFlow(prefs.getInt(KEY_TOP_BAR_TEXT_SP, 10))
     val topBarTextSizeSp: StateFlow<Int> = _topBarTextSizeSp.asStateFlow()
@@ -128,42 +97,9 @@ class AppPreferences(context: Context) {
         _stickyNotification.value = sticky
     }
 
-    fun setCapsuleVerticalZone(zone: CapsuleVerticalZone) {
-        prefs.edit().putString(KEY_CAPSULE_VERTICAL_ZONE, zone.id).apply()
-        _capsuleVerticalZone.value = zone
-    }
-
-    fun setTopBarAlignment(alignment: TopBarAlignment) {
-        prefs.edit().putString(KEY_TOP_BAR_ALIGN, alignment.id).apply()
-        _topBarAlignment.value = alignment
-    }
-
-    fun setTopBarXOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(-180, 220)
-        prefs.edit().putInt(KEY_TOP_BAR_X_DP, clamped).apply()
-        _topBarXOffsetDp.value = clamped
-    }
-
-    fun setTopBarYOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(-150, 250)
-        prefs.edit().putInt(KEY_TOP_BAR_Y_DP, clamped).apply()
-        _topBarYOffsetDp.value = clamped
-    }
-
-    fun setTopBarCameraGapDp(dp: Int) {
-        val clamped = dp.coerceIn(0, 180)
-        prefs.edit().putInt(KEY_TOP_BAR_GAP_DP, clamped).apply()
-        _topBarCameraGapDp.value = clamped
-    }
-
-    fun setTopBarFixedWidth(fixed: Boolean) {
-        prefs.edit().putBoolean(KEY_TOP_BAR_FIXED_W, fixed).apply()
-        _topBarFixedWidth.value = fixed
-    }
-
-    fun setTopBarPillBg(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_TOP_BAR_PILL_BG, enabled).apply()
-        _topBarPillBg.value = enabled
+    fun setTopBarIconStyle(style: TopBarIconStyle) {
+        prefs.edit().putString(KEY_TOP_BAR_ICON_STYLE, style.id).apply()
+        _topBarIconStyle.value = style
     }
 
     fun setTopBarTextSizeSp(sp: Int) {
@@ -289,13 +225,7 @@ class AppPreferences(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_LIVE_NOTIFICATION = "live_notification"
         private const val KEY_STICKY_NOTIFICATION = "sticky_notification"
-        private const val KEY_CAPSULE_VERTICAL_ZONE = "capsule_vertical_zone"
-        private const val KEY_TOP_BAR_ALIGN = "top_bar_align"
-        private const val KEY_TOP_BAR_X_DP = "top_bar_x_dp"
-        private const val KEY_TOP_BAR_Y_DP = "top_bar_y_dp"
-        private const val KEY_TOP_BAR_GAP_DP = "top_bar_gap_dp"
-        private const val KEY_TOP_BAR_FIXED_W = "top_bar_fixed_w"
-        private const val KEY_TOP_BAR_PILL_BG = "top_bar_pill_bg"
+        private const val KEY_TOP_BAR_ICON_STYLE = "top_bar_icon_style"
         private const val KEY_TOP_BAR_TEXT_SP = "top_bar_text_sp"
         private const val KEY_EXCLUDE_LAUNCHERS = "exclude_launchers"
         private const val KEY_IDLE_MIN_MINUTES = "idle_min_minutes"

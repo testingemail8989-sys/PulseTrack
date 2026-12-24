@@ -25,6 +25,8 @@ import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.R
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
+import com.pulsetrack.app.data.preferences.SpeedUnitMode
+import com.pulsetrack.app.data.preferences.TopBarIconStyle
 import com.pulsetrack.app.util.Formatters
 import com.pulsetrack.app.widget.WidgetRefresher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class NetworkMonitorService : Service() {
 
@@ -43,20 +46,17 @@ class NetworkMonitorService : Service() {
     private var collectorJob: Job? = null
     private var summaryJob: Job? = null
     private var latestDataSummary: DataUsageSummary? = null
-    private var overlayController: TopBarOverlayController? = null
 
-    private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val topLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 44f
     }
 
-    private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val bottomLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 26f
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -64,13 +64,10 @@ class NetworkMonitorService : Service() {
             val app = applicationContext as PulseTrackApp
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    // Pause 1-second speed polling and overlay while screen is off for battery efficiency
                     app.networkMonitorEngine.stopMonitoring()
-                    overlayController?.hide()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     app.networkMonitorEngine.startMonitoring()
-                    overlayController?.refreshLayout()
                 }
             }
         }
@@ -79,7 +76,6 @@ class NetworkMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         val app = applicationContext as PulseTrackApp
-        overlayController = TopBarOverlayController(this, app.preferences)
 
         createNotificationChannels()
         promoteForeground(buildNotification(LiveNetworkSpeed(), null))
@@ -94,7 +90,6 @@ class NetworkMonitorService : Service() {
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (powerManager?.isInteractive != false) {
             app.networkMonitorEngine.startMonitoring()
-            overlayController?.refreshLayout()
         }
 
         summaryJob = serviceScope.launch {
@@ -119,12 +114,7 @@ class NetworkMonitorService : Service() {
                 )
 
                 val interactive = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive != false
-                if (interactive) {
-                    overlayController?.updateSpeed(speed)
-                }
-
-                // Only update notification panel every second if user enabled Sticky Speed Notification
-                if (app.preferences.liveNotificationEnabled.value && app.preferences.stickyNotification.value) {
+                if (interactive && app.preferences.liveNotificationEnabled.value) {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.notify(NOTIFICATION_ID, buildNotification(speed, latestDataSummary))
                 }
@@ -134,7 +124,6 @@ class NetworkMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SYNC_OVERLAY) {
-            overlayController?.refreshLayout()
             val app = applicationContext as PulseTrackApp
             val notification = buildNotification(app.networkMonitorEngine.liveSpeed.value, latestDataSummary)
             promoteForeground(notification)
@@ -145,7 +134,6 @@ class NetworkMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        overlayController?.hide()
         runCatching { unregisterReceiver(screenReceiver) }
         serviceScope.cancel()
         super.onDestroy()
@@ -169,23 +157,35 @@ class NetworkMonitorService : Service() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val stickyChannel = NotificationChannel(
-            CHANNEL_STICKY_LIVE,
-            "Sticky Live Speed Notification",
-            NotificationManager.IMPORTANCE_LOW
+            CHANNEL_STICKY_TOP,
+            "Top Bar Speed (Sticky)",
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Keeps live upload/download speed pinned in the notification shade"
+            description = "Shows live speed in top status bar and keeps details pinned in notification panel"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
         }
 
-        val quietChannel = NotificationChannel(
-            CHANNEL_QUIET_MIN,
-            "Background Speed Monitor",
+        val normalTopChannel = NotificationChannel(
+            CHANNEL_NORMAL_TOP,
+            "Top Bar Speed",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Shows live speed in top status bar without sticky notification lock"
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+        }
+
+        val widgetBgChannel = NotificationChannel(
+            CHANNEL_WIDGET_BG,
+            "Widget Background Sync",
             NotificationManager.IMPORTANCE_MIN
         ).apply {
-            description = "Minimal background service channel when sticky speed notification is turned off"
+            description = "Minimal background channel when only home screen widgets are active"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -193,7 +193,8 @@ class NetworkMonitorService : Service() {
         }
 
         manager.createNotificationChannel(stickyChannel)
-        manager.createNotificationChannel(quietChannel)
+        manager.createNotificationChannel(normalTopChannel)
+        manager.createNotificationChannel(widgetBgChannel)
     }
 
     private fun buildNotification(
@@ -210,14 +211,13 @@ class NetworkMonitorService : Service() {
         )
 
         val app = applicationContext as PulseTrackApp
-        val isSticky = app.preferences.stickyNotification.value && app.preferences.liveNotificationEnabled.value
-        val unitMode = app.preferences.speedUnitMode.value
+        val topEnabled = app.preferences.liveNotificationEnabled.value
 
-        if (!isSticky) {
-            return NotificationCompat.Builder(this, CHANNEL_QUIET_MIN)
+        if (!topEnabled) {
+            return NotificationCompat.Builder(this, CHANNEL_WIDGET_BG)
                 .setSmallIcon(R.drawable.ic_stat_pulse)
                 .setContentTitle("PulseTrack")
-                .setContentText("Speed capsule & widget monitor active")
+                .setContentText("Home screen widgets active")
                 .setOngoing(false)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
@@ -226,6 +226,11 @@ class NetworkMonitorService : Service() {
                 .setContentIntent(openApp)
                 .build()
         }
+
+        val isSticky = app.preferences.stickyNotification.value
+        val unitMode = app.preferences.speedUnitMode.value
+        val iconStyle = app.preferences.topBarIconStyle.value
+        val sizeSp = app.preferences.topBarTextSizeSp.value
 
         val networkUsedBytes = summary?.connectedNetworkTotalBytes
             ?: app.preferences.getNetworkTotal(speed.networkKey)?.totalBytes
@@ -243,51 +248,106 @@ class NetworkMonitorService : Service() {
             "Waiting for Wi-Fi or Mobile Data"
         }
 
-        val totalSpeed = (speed.downloadBytesPerSec + speed.uploadBytesPerSec).coerceAtLeast(0L)
-        return NotificationCompat.Builder(this, CHANNEL_STICKY_LIVE)
-            .setSmallIcon(IconCompat.createWithBitmap(createSpeedStatusBitmap(totalSpeed)))
+        val channelId = if (isSticky) CHANNEL_STICKY_TOP else CHANNEL_NORMAL_TOP
+        val statusBitmap = createSpeedStatusBitmap(
+            downloadBps = speed.downloadBytesPerSec,
+            uploadBps = speed.uploadBytesPerSec,
+            style = iconStyle,
+            unitMode = unitMode,
+            textSizeSp = sizeSp
+        )
+
+        return NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(IconCompat.createWithBitmap(statusBitmap))
             .setContentTitle(title)
             .setContentText(contentText)
-            .setOngoing(true)
+            .setOngoing(isSticky)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp)
             .build()
     }
 
-    private fun createSpeedStatusBitmap(bytesPerSec: Long): Bitmap {
-        val (valueStr, unitStr) = when {
-            bytesPerSec < 1024L -> "$bytesPerSec" to "B/s"
-            bytesPerSec < 1024L * 1024L -> {
-                val kb = bytesPerSec / 1024.0
-                val text = if (kb >= 100) "${kb.toInt()}" else String.format(Locale.US, "%.0f", kb)
-                text to "KB/s"
-            }
-            bytesPerSec < 1024L * 1024L * 1024L -> {
-                val mb = bytesPerSec / (1024.0 * 1024.0)
-                val text = if (mb >= 10) String.format(Locale.US, "%.0f", mb) else String.format(Locale.US, "%.1f", mb)
-                text to "MB/s"
-            }
-            else -> String.format(Locale.US, "%.1f", bytesPerSec / (1024.0 * 1024.0 * 1024.0)) to "GB/s"
-        }
-
+    private fun createSpeedStatusBitmap(
+        downloadBps: Long,
+        uploadBps: Long,
+        style: TopBarIconStyle,
+        unitMode: SpeedUnitMode,
+        textSizeSp: Int
+    ): Bitmap {
+        val scale = (textSizeSp / 10f).coerceIn(0.8f, 1.25f)
         val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        numberPaint.textSize = if (valueStr.length >= 4) 38f else 46f
-        canvas.drawText(valueStr, 48f, 50f, numberPaint)
-        canvas.drawText(unitStr, 48f, 84f, unitPaint)
+
+        if (style == TopBarIconStyle.BOTH_STACKED) {
+            val dlLabel = "↓${compactToken(downloadBps, unitMode)}"
+            val ulLabel = "↑${compactToken(uploadBps, unitMode)}"
+            topLinePaint.textSize = (if (dlLabel.length >= 5) 26f else 31f) * scale
+            bottomLinePaint.textSize = (if (ulLabel.length >= 5) 26f else 31f) * scale
+            canvas.drawText(dlLabel, 48f, 40f, topLinePaint)
+            canvas.drawText(ulLabel, 48f, 82f, bottomLinePaint)
+            return bitmap
+        }
+
+        val targetBps = when (style) {
+            TopBarIconStyle.TOTAL_SPEED -> (downloadBps + uploadBps).coerceAtLeast(0L)
+            TopBarIconStyle.DOWNLOAD_ONLY -> downloadBps.coerceAtLeast(0L)
+            TopBarIconStyle.BOTH_STACKED -> 0L
+        }
+        val (valueStr, unitStr) = splitValueAndUnit(targetBps, unitMode)
+        topLinePaint.textSize = (if (valueStr.length >= 4) 36f else 44f) * scale
+        bottomLinePaint.textSize = 24f * scale
+        canvas.drawText(valueStr, 48f, 48f, topLinePaint)
+        canvas.drawText(unitStr, 48f, 82f, bottomLinePaint)
         return bitmap
+    }
+
+    private fun compactToken(bytesPerSec: Long, unitMode: SpeedUnitMode): String {
+        val safe = bytesPerSec.coerceAtLeast(0L)
+        return when (unitMode) {
+            SpeedUnitMode.KBPS_MBPS, SpeedUnitMode.MBPS_ONLY -> {
+                val bits = safe * 8.0
+                if (unitMode == SpeedUnitMode.MBPS_ONLY || bits >= 1_000_000.0) {
+                    val mbps = bits / 1_000_000.0
+                    if (mbps >= 10) "${mbps.roundToInt()}M" else String.format(Locale.US, "%.1fM", mbps)
+                } else {
+                    "${(bits / 1000.0).roundToInt()}K"
+                }
+            }
+            SpeedUnitMode.KB_ONLY -> "${(safe / 1024.0).roundToInt()}K"
+            SpeedUnitMode.MB_ONLY -> {
+                val mb = safe / (1024.0 * 1024.0)
+                if (mb >= 10) "${mb.roundToInt()}M" else String.format(Locale.US, "%.1fM", mb)
+            }
+            SpeedUnitMode.KB_MB, SpeedUnitMode.ALL_BYTES -> {
+                if (safe >= 1024L * 1024L) {
+                    val mb = safe / (1024.0 * 1024.0)
+                    if (mb >= 10) "${mb.roundToInt()}M" else String.format(Locale.US, "%.1fM", mb)
+                } else if (unitMode == SpeedUnitMode.ALL_BYTES && safe < 1024L) {
+                    "${safe}B"
+                } else {
+                    "${(safe / 1024.0).roundToInt()}K"
+                }
+            }
+        }
+    }
+
+    private fun splitValueAndUnit(bytesPerSec: Long, unitMode: SpeedUnitMode): Pair<String, String> {
+        val formatted = Formatters.formatSpeed(bytesPerSec, unitMode)
+        val parts = formatted.split(' ')
+        return if (parts.size >= 2) parts[0] to parts[1] else formatted to ""
     }
 
     companion object {
         const val ACTION_SYNC_OVERLAY = "com.pulsetrack.app.ACTION_SYNC_OVERLAY"
-        private const val CHANNEL_STICKY_LIVE = "pulsetrack_sticky_speed_v3"
-        private const val CHANNEL_QUIET_MIN = "pulsetrack_quiet_bg_v3"
+        private const val CHANNEL_STICKY_TOP = "pulsetrack_top_sticky_v4"
+        private const val CHANNEL_NORMAL_TOP = "pulsetrack_top_normal_v4"
+        private const val CHANNEL_WIDGET_BG = "pulsetrack_widget_bg_v4"
         private const val NOTIFICATION_ID = 4102
     }
 }

@@ -54,7 +54,6 @@ class MainActivity : ComponentActivity() {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val hasUsagePermission by viewModel.hasUsagePermission.collectAsStateWithLifecycle()
             val hasWifiNamePermission by viewModel.hasWifiNamePermission.collectAsStateWithLifecycle()
-            val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsStateWithLifecycle()
             val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
             val selectedDayOffset by viewModel.selectedDayOffset.collectAsStateWithLifecycle()
             val screenTime by viewModel.screenTime.collectAsStateWithLifecycle()
@@ -65,13 +64,7 @@ class MainActivity : ComponentActivity() {
             val liveNotificationEnabled by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
             val stickyNotification by viewModel.stickyNotification.collectAsStateWithLifecycle()
 
-            val capsuleVerticalZone by viewModel.capsuleVerticalZone.collectAsStateWithLifecycle()
-            val topBarAlignment by viewModel.topBarAlignment.collectAsStateWithLifecycle()
-            val topBarXOffsetDp by viewModel.topBarXOffsetDp.collectAsStateWithLifecycle()
-            val topBarYOffsetDp by viewModel.topBarYOffsetDp.collectAsStateWithLifecycle()
-            val topBarCameraGapDp by viewModel.topBarCameraGapDp.collectAsStateWithLifecycle()
-            val topBarFixedWidth by viewModel.topBarFixedWidth.collectAsStateWithLifecycle()
-            val topBarPillBg by viewModel.topBarPillBg.collectAsStateWithLifecycle()
+            val topBarIconStyle by viewModel.topBarIconStyle.collectAsStateWithLifecycle()
             val topBarTextSizeSp by viewModel.topBarTextSizeSp.collectAsStateWithLifecycle()
             val excludeLaunchers by viewModel.excludeLaunchers.collectAsStateWithLifecycle()
             val idleMinMinutes by viewModel.idleMinMinutes.collectAsStateWithLifecycle()
@@ -140,7 +133,6 @@ class MainActivity : ComponentActivity() {
                                 HomeHubScreen(
                                     themeMode = themeMode,
                                     hasUsagePermission = hasUsagePermission,
-                                    hasOverlayPermission = hasOverlayPermission,
                                     liveNotificationEnabled = liveNotificationEnabled,
                                     speedUnitMode = speedUnitMode,
                                     screenTime = screenTime,
@@ -215,37 +207,21 @@ class MainActivity : ComponentActivity() {
                                     themeMode = themeMode,
                                     liveNotificationEnabled = liveNotificationEnabled,
                                     stickyNotification = stickyNotification,
-                                    hasOverlayPermission = hasOverlayPermission,
                                     hasNotificationPermission = hasNotificationPermission,
-                                    capsuleVerticalZone = capsuleVerticalZone,
-                                    topBarAlignment = topBarAlignment,
-                                    topBarXOffsetDp = topBarXOffsetDp,
-                                    topBarYOffsetDp = topBarYOffsetDp,
-                                    topBarCameraGapDp = topBarCameraGapDp,
-                                    topBarFixedWidth = topBarFixedWidth,
-                                    topBarPillBg = topBarPillBg,
+                                    topBarIconStyle = topBarIconStyle,
                                     topBarTextSizeSp = topBarTextSizeSp,
                                     speedUnitMode = speedUnitMode,
                                     onToggleLiveNotification = ::enableTopBarSpeedFlow,
                                     onToggleStickyNotification = viewModel::setStickyNotification,
-                                    onRequestOverlayPermission = {
-                                        PermissionHelper.openOverlaySettings(this@MainActivity)
-                                    },
                                     onRequestNotificationPermission = {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     },
-                                    onChangeVerticalZone = viewModel::setCapsuleVerticalZone,
-                                    onChangeAlignment = viewModel::setTopBarAlignment,
-                                    onChangeXOffset = viewModel::setTopBarXOffsetDp,
-                                    onChangeYOffset = viewModel::setTopBarYOffsetDp,
-                                    onChangeCameraGap = viewModel::setTopBarCameraGapDp,
-                                    onToggleFixedWidth = viewModel::setTopBarFixedWidth,
-                                    onTogglePillBg = viewModel::setTopBarPillBg,
+                                    onChangeIconStyle = viewModel::setTopBarIconStyle,
                                     onChangeTextSize = viewModel::setTopBarTextSizeSp,
                                     onChangeSpeedUnitMode = viewModel::setSpeedUnitMode,
-                                    onResetPosition = viewModel::resetTopBarPosition,
+                                    onResetDefaults = viewModel::resetTopBarDefaults,
                                     onOpenThemePicker = { showThemePicker = true },
                                     onWidgetPinnedFeedback = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }

@@ -10,9 +10,8 @@ import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
-import com.pulsetrack.app.data.preferences.CapsuleVerticalZone
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
-import com.pulsetrack.app.data.preferences.TopBarAlignment
+import com.pulsetrack.app.data.preferences.TopBarIconStyle
 import com.pulsetrack.app.service.NetworkMonitorService
 import com.pulsetrack.app.ui.theme.ThemeMode
 import com.pulsetrack.app.util.Formatters
@@ -37,13 +36,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
     val liveNotificationEnabled: StateFlow<Boolean> = preferences.liveNotificationEnabled
     val stickyNotification: StateFlow<Boolean> = preferences.stickyNotification
-    val capsuleVerticalZone: StateFlow<CapsuleVerticalZone> = preferences.capsuleVerticalZone
-    val topBarAlignment: StateFlow<TopBarAlignment> = preferences.topBarAlignment
-    val topBarXOffsetDp: StateFlow<Int> = preferences.topBarXOffsetDp
-    val topBarYOffsetDp: StateFlow<Int> = preferences.topBarYOffsetDp
-    val topBarCameraGapDp: StateFlow<Int> = preferences.topBarCameraGapDp
-    val topBarFixedWidth: StateFlow<Boolean> = preferences.topBarFixedWidth
-    val topBarPillBg: StateFlow<Boolean> = preferences.topBarPillBg
+    val topBarIconStyle: StateFlow<TopBarIconStyle> = preferences.topBarIconStyle
     val topBarTextSizeSp: StateFlow<Int> = preferences.topBarTextSizeSp
     val excludeLaunchers: StateFlow<Boolean> = preferences.excludeLaunchers
     val idleMinMinutes: StateFlow<Int> = preferences.idleMinMinutes
@@ -71,9 +64,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _hasWifiNamePermission = MutableStateFlow(PermissionHelper.hasWifiNamePermission(app))
     val hasWifiNamePermission: StateFlow<Boolean> = _hasWifiNamePermission.asStateFlow()
-
-    private val _hasOverlayPermission = MutableStateFlow(PermissionHelper.hasOverlayPermission(app))
-    val hasOverlayPermission: StateFlow<Boolean> = _hasOverlayPermission.asStateFlow()
 
     private val _hasNotificationPermission = MutableStateFlow(PermissionHelper.hasNotificationPermission(app))
     val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
@@ -104,10 +94,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshPermissions() {
         _hasUsagePermission.value = PermissionHelper.hasUsageStatsPermission(app)
         _hasWifiNamePermission.value = PermissionHelper.hasWifiNamePermission(app)
-        _hasOverlayPermission.value = PermissionHelper.hasOverlayPermission(app)
         _hasNotificationPermission.value = PermissionHelper.hasNotificationPermission(app)
         networkEngine.refreshNetworkMetadata()
-        syncOverlayServiceIfActive()
+        syncServiceIfActive()
     }
 
     fun refreshAll() {
@@ -178,65 +167,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setStickyNotification(sticky: Boolean) {
         preferences.setStickyNotification(sticky)
-        syncOverlayServiceIfActive()
+        syncServiceIfActive()
     }
 
-    fun setCapsuleVerticalZone(zone: CapsuleVerticalZone) {
-        preferences.setCapsuleVerticalZone(zone)
-        preferences.setTopBarYOffsetDp(if (zone == CapsuleVerticalZone.BOTTOM) 16 else 0)
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarAlignment(alignment: TopBarAlignment) {
-        preferences.setTopBarAlignment(alignment)
-        if (alignment == TopBarAlignment.CENTER) {
-            preferences.setTopBarXOffsetDp(0)
-        } else if (preferences.topBarXOffsetDp.value < 0) {
-            preferences.setTopBarXOffsetDp(12)
-        }
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarXOffsetDp(dp: Int) {
-        preferences.setTopBarXOffsetDp(dp)
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarYOffsetDp(dp: Int) {
-        preferences.setTopBarYOffsetDp(dp)
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarCameraGapDp(dp: Int) {
-        preferences.setTopBarCameraGapDp(dp)
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarFixedWidth(fixed: Boolean) {
-        preferences.setTopBarFixedWidth(fixed)
-        syncOverlayServiceIfActive()
-    }
-
-    fun setTopBarPillBg(enabled: Boolean) {
-        preferences.setTopBarPillBg(enabled)
-        syncOverlayServiceIfActive()
+    fun setTopBarIconStyle(style: TopBarIconStyle) {
+        preferences.setTopBarIconStyle(style)
+        syncServiceIfActive()
     }
 
     fun setTopBarTextSizeSp(sp: Int) {
         preferences.setTopBarTextSizeSp(sp)
-        syncOverlayServiceIfActive()
+        syncServiceIfActive()
     }
 
-    fun resetTopBarPosition() {
-        preferences.setCapsuleVerticalZone(CapsuleVerticalZone.TOP)
-        preferences.setTopBarAlignment(TopBarAlignment.CENTER)
-        preferences.setTopBarXOffsetDp(0)
-        preferences.setTopBarYOffsetDp(0)
-        preferences.setTopBarCameraGapDp(52)
-        preferences.setTopBarFixedWidth(true)
-        preferences.setTopBarPillBg(true)
+    fun resetTopBarDefaults() {
+        preferences.setTopBarIconStyle(TopBarIconStyle.BOTH_STACKED)
         preferences.setTopBarTextSizeSp(10)
-        syncOverlayServiceIfActive()
+        preferences.setStickyNotification(false)
+        syncServiceIfActive()
     }
 
     fun setExcludeLaunchers(exclude: Boolean) {
@@ -252,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSpeedUnitMode(mode: SpeedUnitMode) {
         preferences.setSpeedUnitMode(mode)
         WidgetRefresher.refreshNetworkWidgets(app)
-        syncOverlayServiceIfActive()
+        syncServiceIfActive()
     }
 
     fun clearNetworkHistory() {
@@ -263,7 +211,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun syncOverlayServiceIfActive() {
+    private fun syncServiceIfActive() {
         if (preferences.liveNotificationEnabled.value || WidgetScheduleManager.hasActiveNetworkWidgets(app)) {
             runCatching {
                 ContextCompat.startForegroundService(

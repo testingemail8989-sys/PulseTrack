@@ -53,7 +53,6 @@ import com.pulsetrack.app.util.Formatters
 fun HomeHubScreen(
     themeMode: ThemeMode,
     hasUsagePermission: Boolean,
-    hasOverlayPermission: Boolean,
     liveNotificationEnabled: Boolean,
     speedUnitMode: SpeedUnitMode,
     screenTime: DailyScreenTimeSummary?,
@@ -410,11 +409,7 @@ fun HomeHubScreen(
                                     color = palette.textPrimary
                                 )
                                 Text(
-                                    text = if (hasOverlayPermission) {
-                                        "Status bar speed pill + 3 full-width widgets"
-                                    } else {
-                                        "Tap to enable status bar speed & add widgets"
-                                    },
+                                    text = "Status bar live speed & 3 full-width widgets",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary
                                 )
@@ -448,7 +443,7 @@ fun HomeHubScreen(
                             )
                             Text(
                                 text = if (liveNotificationEnabled) {
-                                    if (hasOverlayPermission) "Active next to battery/signals" else "Active in status bar left"
+                                    "Active in top status bar"
                                 } else {
                                     "Off — tap switch or use widget shortcut"
                                 },
