@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsPaused
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pulsetrack.app.data.preferences.CapsuleVerticalZone
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
 import com.pulsetrack.app.ui.components.PulseSwitch
@@ -75,8 +77,10 @@ import kotlin.math.roundToInt
 fun TopBarWidgetsScreen(
     themeMode: ThemeMode,
     liveNotificationEnabled: Boolean,
+    stickyNotification: Boolean,
     hasOverlayPermission: Boolean,
     hasNotificationPermission: Boolean,
+    capsuleVerticalZone: CapsuleVerticalZone,
     topBarAlignment: TopBarAlignment,
     topBarXOffsetDp: Int,
     topBarYOffsetDp: Int,
@@ -86,8 +90,10 @@ fun TopBarWidgetsScreen(
     topBarTextSizeSp: Int,
     speedUnitMode: SpeedUnitMode,
     onToggleLiveNotification: (Boolean) -> Unit,
+    onToggleStickyNotification: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onChangeVerticalZone: (CapsuleVerticalZone) -> Unit,
     onChangeAlignment: (TopBarAlignment) -> Unit,
     onChangeXOffset: (Int) -> Unit,
     onChangeYOffset: (Int) -> Unit,
@@ -133,7 +139,7 @@ fun TopBarWidgetsScreen(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = "Camera-safe speed pills & home widgets",
+                        text = "Capsule placement, notification & widgets",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -179,14 +185,14 @@ fun TopBarWidgetsScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Show Speed Inside Top Status Bar",
+                                    text = "Show Speed Capsule on Screen",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.warningText,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Allow \"Display over other apps\" so ↓ Download & ↑ Upload float cleanly in the status bar around your camera cutout.",
+                                    text = "Allow \"Display over other apps\" so ↓ Download & ↑ Upload capsules can float at Top, Middle, or Bottom.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.warningText.copy(alpha = 0.9f)
                                 )
@@ -225,7 +231,7 @@ fun TopBarWidgetsScreen(
                                     color = palette.textPrimary
                                 )
                                 Text(
-                                    text = "Needed on Android 13+ for status bar live speed.",
+                                    text = "Optional for live speed notification in shade.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary
                                 )
@@ -239,78 +245,131 @@ fun TopBarWidgetsScreen(
                 }
             }
 
-            // Master Toggle
+            // Master Toggle + Sticky Notification Toggle
             item {
                 SoftCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = palette.networkAccent
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Top Bar Live Speed",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.textPrimary
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = palette.networkAccent
                                 )
-                                Text(
-                                    text = "Displays ↓/↑ speed in top bar while screen is on",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Floating Speed Capsule",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = "Show live ↓/↑ speed capsule on screen",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
                             }
+                            PulseSwitch(
+                                checked = liveNotificationEnabled,
+                                onCheckedChange = onToggleLiveNotification
+                            )
                         }
-                        PulseSwitch(
-                            checked = liveNotificationEnabled,
-                            onCheckedChange = onToggleLiveNotification
-                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsPaused,
+                                    contentDescription = null,
+                                    tint = palette.screenAccent
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Sticky Shade Notification",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = if (stickyNotification) {
+                                            "Pinned with live ↓/↑ speed in notification panel"
+                                        } else {
+                                            "Off — keeps notification panel clean"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                            PulseSwitch(
+                                checked = stickyNotification,
+                                onCheckedChange = onToggleStickyNotification
+                            )
+                        }
                     }
                 }
             }
 
-            // Position, Camera Notch Gap & Fixed Width Controls
+            // Position (Top / Middle / Bottom + Left / Center / Right + Spacing Sliders)
             item {
                 SoftCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Top Bar Layout & Center Camera Gap",
+                            text = "Speed Capsule Position & Spacing",
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Add space between ↓ Download and ↑ Upload so your center selfie camera stays uncovered.",
+                            text = "Place the ↓/↑ capsule at Top, Middle, or Bottom and adjust horizontal, vertical & center camera spacing.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
                         Spacer(Modifier.height(12.dp))
 
+                        Text(
+                            text = "Vertical Screen Zone",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textMuted
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CapsuleVerticalZone.entries.forEach { zone ->
+                                FilterChip(
+                                    selected = capsuleVerticalZone == zone,
+                                    onClick = { onChangeVerticalZone(zone) },
+                                    label = { Text(zone.label) }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Horizontal Alignment",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textMuted
+                        )
+                        Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TopBarAlignment.entries.forEach { align ->
                                 FilterChip(
                                     selected = topBarAlignment == align,
                                     onClick = { onChangeAlignment(align) },
-                                    label = {
-                                        Text(
-                                            when (align) {
-                                                TopBarAlignment.LEFT -> "Left"
-                                                TopBarAlignment.CENTER -> "Center"
-                                                TopBarAlignment.RIGHT -> "Right"
-                                            }
-                                        )
-                                    }
+                                    label = { Text(align.label) }
                                 )
                             }
                         }
@@ -324,15 +383,15 @@ fun TopBarWidgetsScreen(
                         Slider(
                             value = topBarCameraGapDp.toFloat(),
                             onValueChange = { onChangeCameraGap(it.roundToInt()) },
-                            valueRange = 0f..160f
+                            valueRange = 0f..180f
                         )
 
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = if (topBarAlignment == TopBarAlignment.CENTER) {
-                                "Shift Left / Right: ${topBarXOffsetDp} dp"
+                                "Horizontal Shift (Left / Right): ${topBarXOffsetDp} dp"
                             } else {
-                                "Edge Offset: ${topBarXOffsetDp} dp"
+                                "Horizontal Edge Spacing: ${topBarXOffsetDp} dp"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
@@ -340,19 +399,23 @@ fun TopBarWidgetsScreen(
                         Slider(
                             value = topBarXOffsetDp.toFloat(),
                             onValueChange = { onChangeXOffset(it.roundToInt()) },
-                            valueRange = if (topBarAlignment == TopBarAlignment.CENTER) -120f..120f else 0f..220f
+                            valueRange = if (topBarAlignment == TopBarAlignment.CENTER) -180f..180f else 0f..220f
                         )
 
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Vertical Offset (Top Margin): ${topBarYOffsetDp} dp",
+                            text = when (capsuleVerticalZone) {
+                                CapsuleVerticalZone.TOP -> "Vertical Spacing from Top: ${topBarYOffsetDp} dp"
+                                CapsuleVerticalZone.MIDDLE -> "Vertical Offset from Center: ${topBarYOffsetDp} dp"
+                                CapsuleVerticalZone.BOTTOM -> "Vertical Spacing from Bottom: ${topBarYOffsetDp} dp"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
                         Slider(
                             value = topBarYOffsetDp.toFloat(),
                             onValueChange = { onChangeYOffset(it.roundToInt()) },
-                            valueRange = -60f..48f
+                            valueRange = -150f..250f
                         )
                     }
                 }
@@ -431,6 +494,33 @@ fun TopBarWidgetsScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = palette.textPrimary
                 )
+
+                SoftCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sticky Shade Notification",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Pin live ↓/↑ speed in notification panel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        PulseSwitch(
+                            checked = stickyNotification,
+                            onCheckedChange = onToggleStickyNotification
+                        )
+                    }
+                }
 
                 SoftCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -545,7 +635,7 @@ fun TopBarWidgetsScreen(
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Reset Top Bar Position to Default")
+                    Text("Reset Capsule Position to Default")
                 }
 
                 FilledTonalButton(

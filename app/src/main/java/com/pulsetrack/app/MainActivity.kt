@@ -63,7 +63,9 @@ class MainActivity : ComponentActivity() {
             val speedHistory by viewModel.speedHistory.collectAsStateWithLifecycle()
             val dataUsage by viewModel.dataUsage.collectAsStateWithLifecycle()
             val liveNotificationEnabled by viewModel.liveNotificationEnabled.collectAsStateWithLifecycle()
+            val stickyNotification by viewModel.stickyNotification.collectAsStateWithLifecycle()
 
+            val capsuleVerticalZone by viewModel.capsuleVerticalZone.collectAsStateWithLifecycle()
             val topBarAlignment by viewModel.topBarAlignment.collectAsStateWithLifecycle()
             val topBarXOffsetDp by viewModel.topBarXOffsetDp.collectAsStateWithLifecycle()
             val topBarYOffsetDp by viewModel.topBarYOffsetDp.collectAsStateWithLifecycle()
@@ -212,8 +214,10 @@ class MainActivity : ComponentActivity() {
                                 TopBarWidgetsScreen(
                                     themeMode = themeMode,
                                     liveNotificationEnabled = liveNotificationEnabled,
+                                    stickyNotification = stickyNotification,
                                     hasOverlayPermission = hasOverlayPermission,
                                     hasNotificationPermission = hasNotificationPermission,
+                                    capsuleVerticalZone = capsuleVerticalZone,
                                     topBarAlignment = topBarAlignment,
                                     topBarXOffsetDp = topBarXOffsetDp,
                                     topBarYOffsetDp = topBarYOffsetDp,
@@ -223,6 +227,7 @@ class MainActivity : ComponentActivity() {
                                     topBarTextSizeSp = topBarTextSizeSp,
                                     speedUnitMode = speedUnitMode,
                                     onToggleLiveNotification = ::enableTopBarSpeedFlow,
+                                    onToggleStickyNotification = viewModel::setStickyNotification,
                                     onRequestOverlayPermission = {
                                         PermissionHelper.openOverlaySettings(this@MainActivity)
                                     },
@@ -231,6 +236,7 @@ class MainActivity : ComponentActivity() {
                                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     },
+                                    onChangeVerticalZone = viewModel::setCapsuleVerticalZone,
                                     onChangeAlignment = viewModel::setTopBarAlignment,
                                     onChangeXOffset = viewModel::setTopBarXOffsetDp,
                                     onChangeYOffset = viewModel::setTopBarYOffsetDp,

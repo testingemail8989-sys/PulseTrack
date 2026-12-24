@@ -10,6 +10,7 @@ import com.pulsetrack.app.PulseTrackApp
 import com.pulsetrack.app.data.model.DailyScreenTimeSummary
 import com.pulsetrack.app.data.model.DataUsageSummary
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
+import com.pulsetrack.app.data.preferences.CapsuleVerticalZone
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
 import com.pulsetrack.app.service.NetworkMonitorService
@@ -35,6 +36,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
     val liveNotificationEnabled: StateFlow<Boolean> = preferences.liveNotificationEnabled
+    val stickyNotification: StateFlow<Boolean> = preferences.stickyNotification
+    val capsuleVerticalZone: StateFlow<CapsuleVerticalZone> = preferences.capsuleVerticalZone
     val topBarAlignment: StateFlow<TopBarAlignment> = preferences.topBarAlignment
     val topBarXOffsetDp: StateFlow<Int> = preferences.topBarXOffsetDp
     val topBarYOffsetDp: StateFlow<Int> = preferences.topBarYOffsetDp
@@ -173,6 +176,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WidgetRefresher.refreshNetworkWidgets(app)
     }
 
+    fun setStickyNotification(sticky: Boolean) {
+        preferences.setStickyNotification(sticky)
+        syncOverlayServiceIfActive()
+    }
+
+    fun setCapsuleVerticalZone(zone: CapsuleVerticalZone) {
+        preferences.setCapsuleVerticalZone(zone)
+        preferences.setTopBarYOffsetDp(if (zone == CapsuleVerticalZone.BOTTOM) 16 else 0)
+        syncOverlayServiceIfActive()
+    }
+
     fun setTopBarAlignment(alignment: TopBarAlignment) {
         preferences.setTopBarAlignment(alignment)
         if (alignment == TopBarAlignment.CENTER) {
@@ -214,6 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetTopBarPosition() {
+        preferences.setCapsuleVerticalZone(CapsuleVerticalZone.TOP)
         preferences.setTopBarAlignment(TopBarAlignment.CENTER)
         preferences.setTopBarXOffsetDp(0)
         preferences.setTopBarYOffsetDp(0)

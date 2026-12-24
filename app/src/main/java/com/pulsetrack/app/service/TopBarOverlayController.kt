@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.pulsetrack.app.data.model.LiveNetworkSpeed
 import com.pulsetrack.app.data.preferences.AppPreferences
+import com.pulsetrack.app.data.preferences.CapsuleVerticalZone
 import com.pulsetrack.app.data.preferences.SpeedUnitMode
 import com.pulsetrack.app.data.preferences.TopBarAlignment
 import com.pulsetrack.app.util.Formatters
@@ -91,14 +92,26 @@ class TopBarOverlayController(
         return maxOf(measured, minPx)
     }
 
+    private fun resolveVerticalGravity(zone: CapsuleVerticalZone): Int = when (zone) {
+        CapsuleVerticalZone.TOP -> Gravity.TOP
+        CapsuleVerticalZone.MIDDLE -> Gravity.CENTER_VERTICAL
+        CapsuleVerticalZone.BOTTOM -> Gravity.BOTTOM
+    }
+
+    private fun resolveWindowHeight(zone: CapsuleVerticalZone): Int = when (zone) {
+        CapsuleVerticalZone.TOP -> getStatusBarHeightPx()
+        CapsuleVerticalZone.MIDDLE, CapsuleVerticalZone.BOTTOM -> WindowManager.LayoutParams.WRAP_CONTENT
+    }
+
     private fun buildLayoutParams(): WindowManager.LayoutParams {
         val density = context.resources.displayMetrics.density
+        val zone = preferences.capsuleVerticalZone.value
         val yPx = (preferences.topBarYOffsetDp.value * density).toInt()
 
         @Suppress("DEPRECATION")
         return WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            getStatusBarHeightPx(),
+            resolveWindowHeight(zone),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -106,8 +119,7 @@ class TopBarOverlayController(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // Pin window strictly to the top-left of the screen across the status bar band
-            gravity = Gravity.TOP or Gravity.START
+            gravity = resolveVerticalGravity(zone) or Gravity.START
             x = 0
             y = yPx
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -181,14 +193,13 @@ class TopBarOverlayController(
         val ul = uploadView ?: return
         val params = layoutParams ?: return
         val density = context.resources.displayMetrics.density
+        val zone = preferences.capsuleVerticalZone.value
 
-        // Keep WindowManager window pinned to top edge
-        params.gravity = Gravity.TOP or Gravity.START
+        params.gravity = resolveVerticalGravity(zone) or Gravity.START
         params.x = 0
         params.y = (preferences.topBarYOffsetDp.value * density).toInt()
-        params.height = getStatusBarHeightPx()
+        params.height = resolveWindowHeight(zone)
 
-        // Position the speed pills horizontally inside the top status bar band
         val alignment = preferences.topBarAlignment.value
         val xPx = (preferences.topBarXOffsetDp.value * density).toInt()
         val rowLp = (row.layoutParams as? FrameLayout.LayoutParams)

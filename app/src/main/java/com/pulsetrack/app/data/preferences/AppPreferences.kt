@@ -9,10 +9,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
+enum class CapsuleVerticalZone(val id: String, val label: String) {
+    TOP("top", "Top"),
+    MIDDLE("middle", "Middle"),
+    BOTTOM("bottom", "Bottom");
+
+    companion object {
+        fun fromId(id: String?): CapsuleVerticalZone =
+            entries.firstOrNull { it.id == id } ?: TOP
+    }
+}
+
 enum class TopBarAlignment(val id: String, val label: String) {
-    LEFT("left", "Left (Near Clock)"),
-    CENTER("center", "Center (Around Camera)"),
-    RIGHT("right", "Right (Near Battery & Signals)");
+    LEFT("left", "Left"),
+    CENTER("center", "Center"),
+    RIGHT("right", "Right");
 
     companion object {
         fun fromId(id: String?): TopBarAlignment =
@@ -45,6 +56,16 @@ class AppPreferences(context: Context) {
         prefs.getBoolean(KEY_LIVE_NOTIFICATION, false)
     )
     val liveNotificationEnabled: StateFlow<Boolean> = _liveNotificationEnabled.asStateFlow()
+
+    private val _stickyNotification = MutableStateFlow(
+        prefs.getBoolean(KEY_STICKY_NOTIFICATION, false)
+    )
+    val stickyNotification: StateFlow<Boolean> = _stickyNotification.asStateFlow()
+
+    private val _capsuleVerticalZone = MutableStateFlow(
+        CapsuleVerticalZone.fromId(prefs.getString(KEY_CAPSULE_VERTICAL_ZONE, CapsuleVerticalZone.TOP.id))
+    )
+    val capsuleVerticalZone: StateFlow<CapsuleVerticalZone> = _capsuleVerticalZone.asStateFlow()
 
     private val _topBarAlignment = MutableStateFlow(
         TopBarAlignment.fromId(prefs.getString(KEY_TOP_BAR_ALIGN, TopBarAlignment.CENTER.id))
@@ -102,25 +123,35 @@ class AppPreferences(context: Context) {
         _liveNotificationEnabled.value = enabled
     }
 
+    fun setStickyNotification(sticky: Boolean) {
+        prefs.edit().putBoolean(KEY_STICKY_NOTIFICATION, sticky).apply()
+        _stickyNotification.value = sticky
+    }
+
+    fun setCapsuleVerticalZone(zone: CapsuleVerticalZone) {
+        prefs.edit().putString(KEY_CAPSULE_VERTICAL_ZONE, zone.id).apply()
+        _capsuleVerticalZone.value = zone
+    }
+
     fun setTopBarAlignment(alignment: TopBarAlignment) {
         prefs.edit().putString(KEY_TOP_BAR_ALIGN, alignment.id).apply()
         _topBarAlignment.value = alignment
     }
 
     fun setTopBarXOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(-160, 220)
+        val clamped = dp.coerceIn(-180, 220)
         prefs.edit().putInt(KEY_TOP_BAR_X_DP, clamped).apply()
         _topBarXOffsetDp.value = clamped
     }
 
     fun setTopBarYOffsetDp(dp: Int) {
-        val clamped = dp.coerceIn(-60, 48)
+        val clamped = dp.coerceIn(-150, 250)
         prefs.edit().putInt(KEY_TOP_BAR_Y_DP, clamped).apply()
         _topBarYOffsetDp.value = clamped
     }
 
     fun setTopBarCameraGapDp(dp: Int) {
-        val clamped = dp.coerceIn(0, 160)
+        val clamped = dp.coerceIn(0, 180)
         prefs.edit().putInt(KEY_TOP_BAR_GAP_DP, clamped).apply()
         _topBarCameraGapDp.value = clamped
     }
@@ -251,6 +282,8 @@ class AppPreferences(context: Context) {
     companion object {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_LIVE_NOTIFICATION = "live_notification"
+        private const val KEY_STICKY_NOTIFICATION = "sticky_notification"
+        private const val KEY_CAPSULE_VERTICAL_ZONE = "capsule_vertical_zone"
         private const val KEY_TOP_BAR_ALIGN = "top_bar_align"
         private const val KEY_TOP_BAR_X_DP = "top_bar_x_dp"
         private const val KEY_TOP_BAR_Y_DP = "top_bar_y_dp"

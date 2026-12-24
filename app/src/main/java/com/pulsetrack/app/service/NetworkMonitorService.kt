@@ -81,17 +81,8 @@ class NetworkMonitorService : Service() {
         val app = applicationContext as PulseTrackApp
         overlayController = TopBarOverlayController(this, app.preferences)
 
-        createNotificationChannel()
-        val initialNotification = buildNotification(LiveNetworkSpeed(), null)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                initialNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, initialNotification)
-        }
+        createNotificationChannels()
+        promoteForeground(buildNotification(LiveNetworkSpeed(), null))
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -132,7 +123,8 @@ class NetworkMonitorService : Service() {
                     overlayController?.updateSpeed(speed)
                 }
 
-                if (app.preferences.liveNotificationEnabled.value) {
+                // Only update notification panel every second if user enabled Sticky Speed Notification
+                if (app.preferences.liveNotificationEnabled.value && app.preferences.stickyNotification.value) {
                     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     nm.notify(NOTIFICATION_ID, buildNotification(speed, latestDataSummary))
                 }
@@ -144,8 +136,10 @@ class NetworkMonitorService : Service() {
         if (intent?.action == ACTION_SYNC_OVERLAY) {
             overlayController?.refreshLayout()
             val app = applicationContext as PulseTrackApp
+            val notification = buildNotification(app.networkMonitorEngine.liveSpeed.value, latestDataSummary)
+            promoteForeground(notification)
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(NOTIFICATION_ID, buildNotification(app.networkMonitorEngine.liveSpeed.value, latestDataSummary))
+            nm.notify(NOTIFICATION_ID, notification)
         }
         return START_STICKY
     }
@@ -159,20 +153,47 @@ class NetworkMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun createNotificationChannel() {
+    private fun promoteForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannels() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Live Network Speed Bar",
-            NotificationManager.IMPORTANCE_DEFAULT
+
+        val stickyChannel = NotificationChannel(
+            CHANNEL_STICKY_LIVE,
+            "Sticky Live Speed Notification",
+            NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Shows live upload/download speed in the status bar and notification shade"
+            description = "Keeps live upload/download speed pinned in the notification shade"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
         }
-        manager.createNotificationChannel(channel)
+
+        val quietChannel = NotificationChannel(
+            CHANNEL_QUIET_MIN,
+            "Background Speed Monitor",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "Minimal background service channel when sticky speed notification is turned off"
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+        }
+
+        manager.createNotificationChannel(stickyChannel)
+        manager.createNotificationChannel(quietChannel)
     }
 
     private fun buildNotification(
@@ -189,7 +210,23 @@ class NetworkMonitorService : Service() {
         )
 
         val app = applicationContext as PulseTrackApp
+        val isSticky = app.preferences.stickyNotification.value && app.preferences.liveNotificationEnabled.value
         val unitMode = app.preferences.speedUnitMode.value
+
+        if (!isSticky) {
+            return NotificationCompat.Builder(this, CHANNEL_QUIET_MIN)
+                .setSmallIcon(R.drawable.ic_stat_pulse)
+                .setContentTitle("PulseTrack")
+                .setContentText("Speed capsule & widget monitor active")
+                .setOngoing(false)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setShowWhen(false)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setContentIntent(openApp)
+                .build()
+        }
+
         val networkUsedBytes = summary?.connectedNetworkTotalBytes
             ?: app.preferences.getNetworkTotal(speed.networkKey)?.totalBytes
             ?: app.networkMonitorEngine.connectedSessionBytes.value
@@ -207,7 +244,8 @@ class NetworkMonitorService : Service() {
         }
 
         val totalSpeed = (speed.downloadBytesPerSec + speed.uploadBytesPerSec).coerceAtLeast(0L)
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, CHANNEL_STICKY_LIVE)
+            .setSmallIcon(IconCompat.createWithBitmap(createSpeedStatusBitmap(totalSpeed)))
             .setContentTitle(title)
             .setContentText(contentText)
             .setOngoing(true)
@@ -215,18 +253,11 @@ class NetworkMonitorService : Service() {
             .setSilent(true)
             .setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp)
-
-        if (app.preferences.liveNotificationEnabled.value) {
-            builder.setSmallIcon(IconCompat.createWithBitmap(createSpeedStatusBitmap(totalSpeed)))
-        } else {
-            builder.setSmallIcon(R.drawable.ic_stat_pulse)
-        }
-
-        return builder.build()
+            .build()
     }
 
     private fun createSpeedStatusBitmap(bytesPerSec: Long): Bitmap {
@@ -255,7 +286,8 @@ class NetworkMonitorService : Service() {
 
     companion object {
         const val ACTION_SYNC_OVERLAY = "com.pulsetrack.app.ACTION_SYNC_OVERLAY"
-        private const val CHANNEL_ID = "pulsetrack_live_speed_v2"
+        private const val CHANNEL_STICKY_LIVE = "pulsetrack_sticky_speed_v3"
+        private const val CHANNEL_QUIET_MIN = "pulsetrack_quiet_bg_v3"
         private const val NOTIFICATION_ID = 4102
     }
 }
